@@ -48,6 +48,10 @@ interface TorrentsPageProps {
     uploadLimitBytesPerSecond: number | null,
     maxConnections: number | null,
   ) => Promise<DownloadJob | null>
+  onSetTorrentFileSelection: (
+    jobId: string,
+    fileIndices: number[],
+  ) => Promise<DownloadJob | null>
   onAddTorrent: () => void
   onOpenSettings: () => void
 }
@@ -135,6 +139,23 @@ function isActiveJob(job: DownloadJob): boolean {
 
 function isCompletedJob(job: DownloadJob): boolean {
   return job.status === 'completed' || job.status === 'failed' || job.status === 'cancelled'
+}
+
+/** Torrent states where the file selection can still be changed. */
+function canEditFileSelection(job: DownloadJob): boolean {
+  return (
+    job.status === 'queued' ||
+    job.status === 'downloading' ||
+    job.status === 'verifying' ||
+    job.status === 'paused' ||
+    job.status === 'seeding'
+  )
+}
+
+function setsEqual(a: Set<number>, b: Set<number>): boolean {
+  if (a.size !== b.size) return false
+  for (const value of a) if (!b.has(value)) return false
+  return true
 }
 
 function effectiveRate(override: number | null, global: number): number {
@@ -349,7 +370,17 @@ function SetupFileList({
   )
 }
 
-function LiveFileList({ files, selected }: { files: TorrentFileEntry[]; selected: Set<number> }) {
+function LiveFileList({
+  files,
+  selected,
+  editable = false,
+  onToggle,
+}: {
+  files: TorrentFileEntry[]
+  selected: Set<number>
+  editable?: boolean
+  onToggle?: (index: number, value: boolean) => void
+}) {
   return (
     <div className="torrent-file-list">
       {files.map((file) => {
@@ -357,11 +388,18 @@ function LiveFileList({ files, selected }: { files: TorrentFileEntry[]; selected
           file.downloadedBytes !== null && file.sizeBytes > 0
             ? Math.min(100, (file.downloadedBytes / file.sizeBytes) * 100)
             : 0
-        return (
-          <div
-            className={`torrent-file-row${selected.has(file.index) ? '' : ' torrent-file-row--skipped'}`}
-            key={file.index}
-          >
+        const rowClass = `torrent-file-row${selected.has(file.index) ? '' : ' torrent-file-row--skipped'}`
+        const content = (
+          <>
+            {editable ? (
+              <input
+                className="checkbox-input"
+                type="checkbox"
+                checked={selected.has(file.index)}
+                aria-label={`Download ${file.path}`}
+                onChange={(event) => onToggle?.(file.index, event.target.checked)}
+              />
+            ) : null}
             <span className="torrent-file-main">
               <span className="torrent-file-name" title={file.path}>
                 {file.path}
@@ -377,6 +415,15 @@ function LiveFileList({ files, selected }: { files: TorrentFileEntry[]; selected
                 <span className="progress-fill" style={{ width: `${percent}%` }} />
               </span>
             </span>
+          </>
+        )
+        return editable ? (
+          <label className={rowClass} key={file.index}>
+            {content}
+          </label>
+        ) : (
+          <div className={rowClass} key={file.index}>
+            {content}
           </div>
         )
       })}
@@ -707,6 +754,7 @@ export function TorrentsPage({
   onFindMorePeers,
   onVerifyTorrent,
   onSetTorrentLimits,
+  onSetTorrentFileSelection,
   onAddTorrent,
   onOpenSettings,
 }: TorrentsPageProps) {
@@ -729,6 +777,11 @@ export function TorrentsPage({
     unit: 'MB',
   })
   const [liveMaxConnections, setLiveMaxConnections] = useState('')
+  const [filesOpen, setFilesOpen] = useState(false)
+  const [applyingFiles, setApplyingFiles] = useState(false)
+  const [filesFeedback, setFilesFeedback] = useState<string | null>(null)
+  const [filesError, setFilesError] = useState<string | null>(null)
+  const [filesDraft, setFilesDraft] = useState<Set<number>>(new Set())
   const [peerSortKey, setPeerSortKey] = useState<PeerSortKey>('address')
   const [peerSortDirection, setPeerSortDirection] = useState<PeerSortDirection>('asc')
 
@@ -805,10 +858,21 @@ export function TorrentsPage({
     setLiveMaxConnections(peerLimitDraft(details?.maxConnections))
   }, [])
 
+  const syncLiveFiles = useCallback((details: TorrentJobDetails | null): void => {
+    setFilesDraft(
+      new Set(
+        details?.files.filter((file) => file.selected).map((file) => file.index) ?? [],
+      ),
+    )
+  }, [])
+
   useEffect(() => {
     setLimitsOpen(false)
     setLimitsFeedback(null)
     setLimitsError(null)
+    setFilesOpen(false)
+    setFilesFeedback(null)
+    setFilesError(null)
   }, [selected?.id])
 
   useEffect(() => {
@@ -961,6 +1025,62 @@ export function TorrentsPage({
       setLimitsError('The transfer limits could not be applied.')
     } finally {
       setApplyingLimits(false)
+    }
+  }
+
+  const filesEditable = selected !== null && canEditFileSelection(selected)
+  const persistedFileSelection = useMemo(
+    () =>
+      new Set(
+        selectedDetails?.files.filter((file) => file.selected).map((file) => file.index) ?? [],
+      ),
+    [selectedDetails],
+  )
+  const filesDirty = filesOpen && !setsEqual(persistedFileSelection, filesDraft)
+
+  useEffect(() => {
+    if (!filesEditable) setFilesOpen(false)
+  }, [filesEditable])
+
+  const toggleFilesEdit = (): void => {
+    if (filesOpen) {
+      setFilesOpen(false)
+      return
+    }
+    syncLiveFiles(selectedDetails)
+    setFilesError(null)
+    setFilesFeedback(null)
+    setFilesOpen(true)
+  }
+
+  const cancelFilesEdit = (): void => {
+    syncLiveFiles(selectedDetails)
+    setFilesOpen(false)
+    setFilesError(null)
+    setFilesFeedback(null)
+  }
+
+  const applyLiveFiles = async (): Promise<void> => {
+    if (!selected || !filesOpen) return
+    if (filesDraft.size === 0) {
+      setFilesError('Select at least one file.')
+      return
+    }
+    setApplyingFiles(true)
+    setFilesError(null)
+    setFilesFeedback(null)
+    try {
+      const job = await onSetTorrentFileSelection(selected.id, [...filesDraft])
+      if (job) {
+        setFilesOpen(false)
+        setFilesFeedback('File selection updated.')
+      } else {
+        setFilesError('The file selection could not be updated.')
+      }
+    } catch {
+      setFilesError('The file selection could not be updated.')
+    } finally {
+      setApplyingFiles(false)
     }
   }
 
@@ -1602,16 +1722,107 @@ export function TorrentsPage({
 
                   <section className="torrent-tab-body">
                     {detailTab === 'files' ? (
-                      <LiveFileList
-                        files={selectedDetails.files}
-                        selected={
-                          new Set(
-                            selectedDetails.files
-                              .filter((file) => file.selected)
-                              .map((file) => file.index),
-                          )
-                        }
-                      />
+                      <div className="torrent-files-panel">
+                        {filesEditable ? (
+                          <div className="torrent-file-toolbar">
+                            {filesOpen ? (
+                              <>
+                                <button
+                                  type="button"
+                                  className="button button--ghost button--small"
+                                  onClick={() =>
+                                    setFilesDraft(
+                                      new Set(selectedDetails.files.map((file) => file.index)),
+                                    )
+                                  }
+                                  disabled={applyingFiles}
+                                >
+                                  Select all
+                                </button>
+                                <button
+                                  type="button"
+                                  className="button button--ghost button--small"
+                                  onClick={() => setFilesDraft(new Set())}
+                                  disabled={applyingFiles}
+                                >
+                                  Select none
+                                </button>
+                                <span className="torrent-file-selection">
+                                  {formatBytes(selectedSize(selectedDetails.files, filesDraft))}{' '}
+                                  selected
+                                </span>
+                                <span className="torrent-file-toolbar-spacer" />
+                                <button
+                                  type="button"
+                                  className="button button--secondary button--small"
+                                  onClick={cancelFilesEdit}
+                                  disabled={applyingFiles}
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  type="button"
+                                  className="button button--primary button--small"
+                                  onClick={() => void applyLiveFiles()}
+                                  disabled={applyingFiles || filesDraft.size === 0 || !filesDirty}
+                                >
+                                  {applyingFiles ? 'Applying…' : 'Apply files'}
+                                </button>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                className="button button--secondary button--small"
+                                onClick={toggleFilesEdit}
+                                aria-expanded={filesOpen}
+                                aria-controls="torrent-live-files"
+                              >
+                                <Icon name="file" size={14} /> Edit files
+                              </button>
+                            )}
+                          </div>
+                        ) : null}
+                        <div id="torrent-live-files">
+                          <LiveFileList
+                            files={selectedDetails.files}
+                            selected={filesOpen ? filesDraft : persistedFileSelection}
+                            editable={filesOpen}
+                            onToggle={(index, value) => {
+                              const next = new Set(filesDraft)
+                              if (value) next.add(index)
+                              else next.delete(index)
+                              setFilesDraft(next)
+                              setFilesError(null)
+                              setFilesFeedback(null)
+                            }}
+                          />
+                        </div>
+                        {filesOpen ? (
+                          <p className="torrent-file-hint">
+                            Deselecting a file stops new pieces from being fetched but keeps data
+                            already on disk.{' '}
+                            {selected.status === 'seeding'
+                              ? 'Deselected files also stop uploading. '
+                              : ''}
+                            Files that share pieces with selected files may still receive data.
+                          </p>
+                        ) : null}
+                        {filesOpen && filesDraft.size === 0 ? (
+                          <p className="inline-error" role="alert">
+                            Select at least one file.
+                          </p>
+                        ) : null}
+                        {filesError ? (
+                          <p className="inline-error" role="alert">
+                            {filesError}
+                          </p>
+                        ) : null}
+                        {filesFeedback ? (
+                          <p className="torrent-live-limit-success" role="status">
+                            {filesFeedback}
+                          </p>
+                        ) : null}
+                      </div>
                     ) : null}
                     {detailTab === 'peers' ? (
                       <PeerList

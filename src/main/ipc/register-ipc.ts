@@ -11,6 +11,7 @@ import type {
   DownloadJob,
   EngineInfo,
   Result,
+  TorrentFileSelectionRequest,
   TorrentLimitsRequest,
   TorrentSetupUpdateRequest,
 } from '@shared/ipc/contracts'
@@ -24,6 +25,7 @@ import {
   removeJobRequestSchema,
   torrentBytesPreviewRequestSchema,
   torrentCancelPreviewSchema,
+  torrentFileSelectionRequestSchema,
   torrentLimitsRequestSchema,
   torrentLookupRequestSchema,
   torrentPreviewFileRequestSchema,
@@ -415,6 +417,13 @@ export function registerIpc(dependencies: IpcDependencies): () => void {
       (request as TorrentLimitsRequest).downloadLimitBytesPerSecond,
       (request as TorrentLimitsRequest).uploadLimitBytesPerSecond,
       (request as TorrentLimitsRequest).maxConnections,
+    ),
+  )
+
+  handle(IPC.torrentsSetFileSelection, torrentFileSelectionRequestSchema, (request) =>
+    downloadManager.setTorrentFileSelection(
+      (request as TorrentFileSelectionRequest).jobId,
+      (request as TorrentFileSelectionRequest).fileIndices,
     ),
   )
 

@@ -12,6 +12,7 @@ import type {
   SettingsPatch,
   SourcePreviewEnvelope,
   TorrentPreviewEnvelope,
+  TorrentFileSelectionRequest,
   TorrentLimitsRequest,
   TorrentSetupUpdateRequest,
   YoutubePreviewEnvelope,
@@ -73,6 +74,7 @@ export interface NexFetchApi {
     startSeeding(request: JobIdRequest): Promise<Result<DownloadJob>>
     stopSeeding(request: JobIdRequest): Promise<Result<DownloadJob>>
     setTorrentLimits(request: TorrentLimitsRequest): Promise<Result<DownloadJob>>
+    setTorrentFileSelection(request: TorrentFileSelectionRequest): Promise<Result<DownloadJob>>
     findMorePeers(request: JobIdRequest): Promise<Result<DownloadJob>>
     verifyTorrent(request: JobIdRequest): Promise<Result<DownloadJob>>
     remove(request: RemoveJobRequest): Promise<Result<null>>

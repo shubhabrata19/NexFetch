@@ -3742,6 +3742,40 @@ body:has(.page--torrents) .toast {
   margin-bottom: 8px;
 }
 
+.torrent-files-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.torrent-file-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.torrent-file-toolbar-spacer {
+  flex: 1;
+}
+
+.torrent-file-selection {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.torrent-file-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+label.torrent-file-row {
+  cursor: pointer;
+}
+
 .torrent-file-list {
   max-height: 330px;
   overflow-x: hidden;

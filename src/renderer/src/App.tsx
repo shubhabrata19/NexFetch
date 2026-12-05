@@ -428,6 +428,20 @@ export default function App() {
     [showToast, upsertJob],
   )
 
+  const setTorrentFileSelection = useCallback(
+    async (jobId: string, fileIndices: number[]): Promise<DownloadJob | null> => {
+      const result = await window.nexfetch.jobs.setTorrentFileSelection({ jobId, fileIndices })
+      if (!result.ok) {
+        showToast('error', result.error.message)
+        return null
+      }
+      upsertJob(result.data)
+      showToast('success', 'File selection updated.')
+      return result.data
+    },
+    [showToast, upsertJob],
+  )
+
   const findMorePeers = useCallback(
     (jobId: string): void => {
       void (async () => {
@@ -682,6 +696,7 @@ export default function App() {
             onFindMorePeers={findMorePeers}
             onVerifyTorrent={verifyTorrent}
             onSetTorrentLimits={setTorrentLimits}
+            onSetTorrentFileSelection={setTorrentFileSelection}
             onAddTorrent={() => {
               setDownloadSource('torrent')
               setView('downloads')

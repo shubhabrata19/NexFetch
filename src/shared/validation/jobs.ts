@@ -54,6 +54,13 @@ export const torrentLimitsRequestSchema = z
   })
   .strict()
 
+export const torrentFileSelectionRequestSchema = z
+  .object({
+    jobId: z.string().min(1).max(100),
+    fileIndices: z.array(z.number().int().min(0).max(50_000)).min(1).max(50_000),
+  })
+  .strict()
+
 export const torrentSetupUpdateSchema = z
   .object({
     jobId: z.string().min(1).max(100),

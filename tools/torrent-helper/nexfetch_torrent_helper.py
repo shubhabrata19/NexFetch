@@ -890,6 +890,19 @@ class Session:
                 runtime.seed_after_complete = as_bool(
                     params.get("seedAfterComplete"), runtime.seed_after_complete
                 )
+                # A resume/restart must honor a selection changed while paused.
+                requested = set(file_indices)
+                if requested != runtime.selected:
+                    runtime.selected = requested
+                    try:
+                        runtime.handle.prioritize_files(
+                            [
+                                1 if index in requested else 0
+                                for index in range(original_ti.num_files())
+                            ]
+                        )
+                    except Exception:
+                        pass
                 runtime.stopped = False
                 runtime.completed_emitted = False
                 if runtime.handle.is_paused():

@@ -32,6 +32,7 @@ export const IPC = {
   jobsStopSeeding: 'jobs:stop-seeding',
   jobsRemove: 'jobs:remove',
   torrentsSetLimits: 'torrents:set-limits',
+  torrentsSetFileSelection: 'torrents:set-file-selection',
   torrentsFindMorePeers: 'torrents:find-more-peers',
   torrentsVerify: 'torrents:verify',
   jobsOpenLocation: 'jobs:open-location',

@@ -89,6 +89,11 @@ export interface TorrentLimitsRequest {
   maxConnections: number | null
 }
 
+export interface TorrentFileSelectionRequest {
+  jobId: string
+  fileIndices: number[]
+}
+
 export interface YoutubePreviewRequest {
   url: string
   requestId: string

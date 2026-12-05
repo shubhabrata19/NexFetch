@@ -67,6 +67,7 @@ const api: NexFetchApi = {
     startSeeding: (request) => invoke(IPC.jobsStartSeeding, request),
     stopSeeding: (request) => invoke(IPC.jobsStopSeeding, request),
     setTorrentLimits: (request) => invoke(IPC.torrentsSetLimits, request),
+    setTorrentFileSelection: (request) => invoke(IPC.torrentsSetFileSelection, request),
     findMorePeers: (request) => invoke(IPC.torrentsFindMorePeers, request),
     verifyTorrent: (request) => invoke(IPC.torrentsVerify, request),
     remove: (request) => invoke(IPC.jobsRemove, request),

@@ -49,6 +49,15 @@ function isTerminal(status: JobStatus): boolean {
   return status === 'completed' || status === 'failed' || status === 'cancelled'
 }
 
+/** Torrent states where the file selection can still be changed. */
+const LIVE_FILE_SELECTION_STATUSES: readonly JobStatus[] = [
+  'queued',
+  'downloading',
+  'verifying',
+  'paused',
+  'seeding',
+]
+
 function scheduledTime(job: PersistedJobRecord): number | null {
   if (!job.scheduledAt) return null
   const parsed = Date.parse(job.scheduledAt)
@@ -588,6 +597,45 @@ export class DownloadManager {
       this.emit(target)
     }
 
+    return toJobView(target)
+  }
+
+  async setTorrentFileSelection(jobId: string, fileIndices: number[]): Promise<DownloadJob> {
+    const job = this.getOrThrow(jobId)
+    if (!LIVE_FILE_SELECTION_STATUSES.includes(job.status)) {
+      throw new DomainError(
+        'INVALID_REQUEST',
+        'File selection can only change while the torrent is queued, downloading, verifying, paused, or seeding.',
+      )
+    }
+    if (!job.selection) {
+      throw new DomainError('INTERNAL_ERROR', 'This torrent has no saved file selection.')
+    }
+
+    const engine = this.options.registry.get(job.engineId)
+    if (!engine.setFileSelection) {
+      throw new DomainError('INVALID_REQUEST', 'This download cannot change its file selection.')
+    }
+
+    const target = this.runtimes.get(jobId)?.job ?? job
+    if (!target.selection) {
+      throw new DomainError('INTERNAL_ERROR', 'This torrent has no saved file selection.')
+    }
+
+    const selection = await engine.setFileSelection(
+      toJobView(target),
+      target.selection,
+      fileIndices,
+    )
+    target.selection = selection
+    target.details = selection.details
+    this.touch(target)
+    this.options.jobs.save(target)
+    this.emit(target)
+    this.options.logger.info('torrent_file_selection_updated', {
+      jobId: target.id,
+      fileCount: fileIndices.length,
+    })
     return toJobView(target)
   }
 

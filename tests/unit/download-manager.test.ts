@@ -100,6 +100,22 @@ function createFixture(
       verification: null,
     }),
     setLimits: async () => undefined,
+    setFileSelection: async (_job, selection, fileIndices) => {
+      const details = selection.details?.engineId === 'torrent' ? selection.details : null
+      return {
+        ...selection,
+        data: { ...(selection.data as Record<string, unknown>), fileIndices },
+        details: details
+          ? {
+              ...details,
+              files: details.files.map((file) => ({
+                ...file,
+                selected: fileIndices.includes(file.index),
+              })),
+            }
+          : selection.details,
+      }
+    },
     start: async (_job, ctx: EngineRunContext) => {
       ctx.emit({ type: 'phase', phase: 'downloading' })
       ctx.emit({ type: 'progress', downloadedBytes: 50, totalBytes: 100 })
@@ -581,6 +597,85 @@ describe('download manager', () => {
     expect(data.downloadLimitBytesPerSecond).toBe(1024)
     expect(data.uploadLimitBytesPerSecond).toBe(2048)
     expect(data.maxConnections).toBe(75)
+    await fixture.manager.shutdown()
+  })
+
+  it('updates the selected files of a downloading torrent', async () => {
+    const fixture = createFixture('complete')
+    const details = torrentDetailsFor(['Sintel/Sintel.mp4', 'Sintel/extra.mkv'])
+    details.files = details.files.map((file) => ({ ...file, selected: file.index === 0 }))
+    const resolved: TorrentResolvedSelection = {
+      metadataPath: 'C:/metadata.torrent',
+      infoHash: TORRENT_HASH,
+      hashVersion: 1,
+      title: 'Sintel',
+      isPrivate: false,
+      fileCount: 2,
+      fileIndices: [0],
+      downloadLimitBytesPerSecond: null,
+      uploadLimitBytesPerSecond: null,
+      maxConnections: null,
+      seedAfterComplete: false,
+    }
+    const selection: EngineSelection = {
+      engineId: 'torrent',
+      data: resolved,
+      requiredDependencies: [],
+      filenameBase: 'sintel',
+      details,
+      verification: null,
+    }
+    fixture.jobs.save(
+      persistedJob({
+        id: 'files-job',
+        engineId: 'fake',
+        source: {
+          kind: 'torrent',
+          infoHash: TORRENT_HASH,
+          hashVersion: 1,
+          sourceKind: 'infohash',
+          displayName: 'Sintel',
+        },
+        status: 'downloading',
+        details,
+        selection,
+      }),
+    )
+
+    const updated = await fixture.manager.setTorrentFileSelection('files-job', [0, 1])
+    expect(updated.details?.engineId).toBe('torrent')
+    if (updated.details?.engineId === 'torrent') {
+      expect(updated.details.files.map((file) => file.selected)).toEqual([true, true])
+    }
+
+    const persisted = fixture.jobs.get('files-job')
+    const data = persisted?.selection?.data as TorrentResolvedSelection
+    expect(data.fileIndices).toEqual([0, 1])
+    expect(fixture.jobEvents).toContain('files-job:downloading')
+    await fixture.manager.shutdown()
+  })
+
+  it('rejects file selection changes after a torrent completes', async () => {
+    const fixture = createFixture('complete')
+    fixture.jobs.save(
+      persistedJob({
+        id: 'done-job',
+        engineId: 'fake',
+        source: {
+          kind: 'torrent',
+          infoHash: TORRENT_HASH,
+          hashVersion: 1,
+          sourceKind: 'infohash',
+          displayName: 'Sintel',
+        },
+        status: 'completed',
+        details: torrentDetailsFor(['Sintel/Sintel.mp4']),
+      }),
+    )
+
+    await expect(
+      fixture.manager.setTorrentFileSelection('done-job', [0]),
+    ).rejects.toMatchObject({ code: 'INVALID_REQUEST' })
     await fixture.manager.shutdown()
   })
 

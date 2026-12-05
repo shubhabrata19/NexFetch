@@ -386,12 +386,16 @@ export class TorrentEngine implements DownloadEngine {
       }
 
       const applyStatus = (status: HelperTorrentStatus): void => {
-        if (
-          !announcedDownloading &&
-          (status.state === 'downloading' ||
-            status.state === 'checking' ||
-            status.state === 'allocating')
-        ) {
+        const active = this.active.get(job.id)
+        const previousState = active?.lastStatus?.state ?? null
+        if (active) active.lastStatus = status
+        const downloading =
+          status.state === 'downloading' ||
+          status.state === 'checking' ||
+          status.state === 'allocating'
+        // Selecting new files while seeding resumes payload transfer; announce
+        // the phase change so the job leaves the seeding group.
+        if (downloading && (!announcedDownloading || previousState === 'seeding')) {
           announcedDownloading = true
           ctx.emit({ type: 'phase', phase: 'downloading' })
         }
@@ -441,8 +445,6 @@ export class TorrentEngine implements DownloadEngine {
         if (event.event === 'torrent.update') {
           const status = event.data as HelperTorrentStatus
           if (status.infoHash !== selection.infoHash) return
-          const active = this.active.get(job.id)
-          if (active) active.lastStatus = status
           applyStatus(status)
           return
         }
@@ -488,8 +490,6 @@ export class TorrentEngine implements DownloadEngine {
           isPrivate: selection.isPrivate,
         })
         .then((status) => {
-          const active = this.active.get(job.id)
-          if (active) active.lastStatus = status
           applyStatus(status)
           if (status.state === 'completed') {
             complete(status, false)
@@ -523,6 +523,49 @@ export class TorrentEngine implements DownloadEngine {
       uploadLimitBytesPerSecond,
       maxConnections,
     )
+  }
+
+  async setFileSelection(
+    job: DownloadJob,
+    selection: EngineSelection,
+    fileIndices: number[],
+  ): Promise<EngineSelection> {
+    const current = selection.data as TorrentResolvedSelection
+    // Prefer the live job details: selection.details is only refreshed on
+    // setup/seeding transitions, so it can be stale for paused or long runs.
+    const details =
+      job.details?.engineId === 'torrent'
+        ? job.details
+        : selection.details?.engineId === 'torrent'
+          ? selection.details
+          : null
+    if (!details) {
+      throw new DomainError('INTERNAL_ERROR', 'The torrent job is missing its file details.')
+    }
+
+    const validIndices = [...new Set(fileIndices)].filter(
+      (index) => index >= 0 && index < details.files.length,
+    )
+    if (validIndices.length === 0) {
+      throw new DomainError('INVALID_REQUEST', 'Select at least one file to download.')
+    }
+
+    // Only push to the helper while a torrent handle is live. Paused and
+    // queued jobs persist the new selection and the next add() applies it.
+    const active = this.active.get(job.id)
+    if (active) {
+      try {
+        await this.helper.setFileSelection(active.infoHash, validIndices)
+      } catch (error) {
+        throw this.toDomainError(error)
+      }
+    }
+
+    return {
+      ...selection,
+      data: { ...current, fileIndices: validIndices },
+      details: { ...details, files: updateFilesSelected(details.files, validIndices) },
+    }
   }
 
   async findMorePeers(job: DownloadJob): Promise<void> {

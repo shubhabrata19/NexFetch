@@ -115,6 +115,15 @@ export interface DownloadEngine {
     uploadLimitBytesPerSecond: number | null,
     maxConnections: number | null,
   ): Promise<void>
+  /**
+   * Changes which files a live torrent job downloads and seeds. Returns the
+   * updated selection so the manager can persist it for restarts and resumes.
+   */
+  setFileSelection?(
+    job: DownloadJob,
+    selection: EngineSelection,
+    fileIndices: number[],
+  ): Promise<EngineSelection>
   findMorePeers?(job: DownloadJob): Promise<void>
   verify?(job: DownloadJob): Promise<void>
   removeJob?(job: DownloadJob): Promise<void>
