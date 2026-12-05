@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-08",
+  "updatedAt": "2026-12-05",
   "notes": "Pinned runtime binaries. Downloads are verified against these SHA-256 values by scripts/fetch-win-binaries.ps1 and again at application startup. Download URLs must reference an immutable release tag, never a rolling latest tag. Update this file through a reviewed pull request when bumping a version.",
   "platforms": {
     "win32-x64": {
@@ -14,28 +14,28 @@
       },
       "ffmpeg": {
         "file": "ffmpeg.exe",
-        "version": "n9.0.2-48-gd4070a14ce-20261107",
-        "sha256": "71ac0a64a4e3e0caaf7a8c25c7e73d161ac1b269cca930d207e89e1b23959dfb",
+        "version": "n9.1-10-g918444b930-20261204",
+        "sha256": "347f4d04c3741d8cc01b4c6b7d9881b2ac6fc9897d90f59c18a487df61da4233",
         "archive": {
-          "name": "ffmpeg-n9.0.2-48-gd4070a14ce-win64-lgpl-9.0.zip",
-          "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-07-12-47/ffmpeg-n9.0.2-48-gd4070a14ce-win64-lgpl-9.0.zip",
-          "sha256": "7a347fb3220968b63fc7e025ed78370588726e0d0bf2bd0445d3f8f2387c36db",
-          "member": "ffmpeg-n9.0.2-48-gd4070a14ce-win64-lgpl-9.0/bin/ffmpeg.exe"
+          "name": "ffmpeg-n9.1-10-g918444b930-win64-lgpl-9.1.zip",
+          "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-04-12-45/ffmpeg-n9.1-10-g918444b930-win64-lgpl-9.1.zip",
+          "sha256": "888152c46c2512167b1db36ba21a8cbcfcbec38e66a656d43b5b45aee810082f",
+          "member": "ffmpeg-n9.1-10-g918444b930-win64-lgpl-9.1/bin/ffmpeg.exe"
         },
-        "source": "https://github.com/BtbN/FFmpeg-Builds",
+        "source": "https://github.com/FFmpeg-Builds/FFmpeg-Builds",
         "license": "LGPL-3.0-or-later"
       },
       "ffprobe": {
         "file": "ffprobe.exe",
-        "version": "n9.0.2-48-gd4070a14ce-20261107",
-        "sha256": "88abaa76c626db34a48795dc42f987e991df426913720ef15a7053063b3c22b4",
+        "version": "n9.1-10-g918444b930-20261204",
+        "sha256": "5010a84a6c51f9eaf44487de7d7292d8f3a4a81b56f6c3ebd4c0f097a01d68db",
         "archive": {
-          "name": "ffmpeg-n9.0.2-48-gd4070a14ce-win64-lgpl-9.0.zip",
-          "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-07-12-47/ffmpeg-n9.0.2-48-gd4070a14ce-win64-lgpl-9.0.zip",
-          "sha256": "7a347fb3220968b63fc7e025ed78370588726e0d0bf2bd0445d3f8f2387c36db",
-          "member": "ffmpeg-n9.0.2-48-gd4070a14ce-win64-lgpl-9.0/bin/ffprobe.exe"
+          "name": "ffmpeg-n9.1-10-g918444b930-win64-lgpl-9.1.zip",
+          "url": "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-12-04-12-45/ffmpeg-n9.1-10-g918444b930-win64-lgpl-9.1.zip",
+          "sha256": "888152c46c2512167b1db36ba21a8cbcfcbec38e66a656d43b5b45aee810082f",
+          "member": "ffmpeg-n9.1-10-g918444b930-win64-lgpl-9.1/bin/ffprobe.exe"
         },
-        "source": "https://github.com/BtbN/FFmpeg-Builds",
+        "source": "https://github.com/FFmpeg-Builds/FFmpeg-Builds",
         "license": "LGPL-3.0-or-later"
       },
       "torrent-helper": {
