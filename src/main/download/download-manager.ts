@@ -10,11 +10,13 @@ import type {
 import type { DownloadJob, JobStatus } from '@shared/domain/job'
 import { emptyProgress } from '@shared/domain/job'
 import type {
+  TorrentFilePriority,
   TorrentJobDetails,
   TorrentPreview,
   TorrentResolvedSelection,
   TorrentResolveProgress,
 } from '@shared/domain/torrent'
+import { TORRENT_FILE_PRIORITY } from '@shared/domain/torrent'
 import { parseTorrentSource } from '@shared/domain/torrent-magnet'
 import { defaultTorrentDestination, torrentFolderName } from '@shared/domain/torrent-paths'
 import type { CreateJobRequest, TorrentSetupUpdateRequest } from '@shared/ipc/contracts'
@@ -49,8 +51,8 @@ function isTerminal(status: JobStatus): boolean {
   return status === 'completed' || status === 'failed' || status === 'cancelled'
 }
 
-/** Torrent states where the file selection can still be changed. */
-const LIVE_FILE_SELECTION_STATUSES: readonly JobStatus[] = [
+/** Torrent states where file priorities can still be changed. */
+const LIVE_FILE_PRIORITY_STATUSES: readonly JobStatus[] = [
   'queued',
   'downloading',
   'verifying',
@@ -521,7 +523,11 @@ export class DownloadManager {
     const selection = engine.updateSelection(toJobView(job), job.selection, {
       jobId: job.id,
       destination: job.destination,
-      fileIndices: details.files.filter((file) => file.selected).map((file) => file.index),
+      filePriorities: details.files.map(
+        (file) =>
+          file.priority ??
+          (file.selected ? TORRENT_FILE_PRIORITY.normal : TORRENT_FILE_PRIORITY.skip),
+      ),
       downloadLimitBytesPerSecond: details.downloadLimitBytesPerSecond,
       uploadLimitBytesPerSecond: details.uploadLimitBytesPerSecond,
       maxConnections: details.maxConnections ?? null,
@@ -600,12 +606,15 @@ export class DownloadManager {
     return toJobView(target)
   }
 
-  async setTorrentFileSelection(jobId: string, fileIndices: number[]): Promise<DownloadJob> {
+  async setTorrentFilePriorities(
+    jobId: string,
+    filePriorities: TorrentFilePriority[],
+  ): Promise<DownloadJob> {
     const job = this.getOrThrow(jobId)
-    if (!LIVE_FILE_SELECTION_STATUSES.includes(job.status)) {
+    if (!LIVE_FILE_PRIORITY_STATUSES.includes(job.status)) {
       throw new DomainError(
         'INVALID_REQUEST',
-        'File selection can only change while the torrent is queued, downloading, verifying, paused, or seeding.',
+        'File priorities can only change while the torrent is queued, downloading, verifying, paused, or seeding.',
       )
     }
     if (!job.selection) {
@@ -613,8 +622,8 @@ export class DownloadManager {
     }
 
     const engine = this.options.registry.get(job.engineId)
-    if (!engine.setFileSelection) {
-      throw new DomainError('INVALID_REQUEST', 'This download cannot change its file selection.')
+    if (!engine.setFilePriorities) {
+      throw new DomainError('INVALID_REQUEST', 'This download cannot change file priorities.')
     }
 
     const target = this.runtimes.get(jobId)?.job ?? job
@@ -622,19 +631,19 @@ export class DownloadManager {
       throw new DomainError('INTERNAL_ERROR', 'This torrent has no saved file selection.')
     }
 
-    const selection = await engine.setFileSelection(
+    const selection = await engine.setFilePriorities(
       toJobView(target),
       target.selection,
-      fileIndices,
+      filePriorities,
     )
     target.selection = selection
     target.details = selection.details
     this.touch(target)
     this.options.jobs.save(target)
     this.emit(target)
-    this.options.logger.info('torrent_file_selection_updated', {
+    this.options.logger.info('torrent_file_priorities_updated', {
       jobId: target.id,
-      fileCount: fileIndices.length,
+      fileCount: filePriorities.length,
     })
     return toJobView(target)
   }

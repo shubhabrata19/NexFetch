@@ -10,6 +10,7 @@ import type {
   Theme,
   TorrentSetupUpdateRequest,
 } from '@shared/ipc/contracts'
+import type { TorrentFilePriority } from '@shared/domain/torrent'
 import brandIcon from './assets/nexfetch-icon.png'
 import { ErrorPanel } from './components/ErrorPanel'
 import { RemoveDownloadDialog } from './components/RemoveDownloadDialog'
@@ -428,15 +429,15 @@ export default function App() {
     [showToast, upsertJob],
   )
 
-  const setTorrentFileSelection = useCallback(
-    async (jobId: string, fileIndices: number[]): Promise<DownloadJob | null> => {
-      const result = await window.nexfetch.jobs.setTorrentFileSelection({ jobId, fileIndices })
+  const setTorrentFilePriorities = useCallback(
+    async (jobId: string, filePriorities: TorrentFilePriority[]): Promise<DownloadJob | null> => {
+      const result = await window.nexfetch.jobs.setTorrentFilePriorities({ jobId, filePriorities })
       if (!result.ok) {
         showToast('error', result.error.message)
         return null
       }
       upsertJob(result.data)
-      showToast('success', 'File selection updated.')
+      showToast('success', 'File priorities updated.')
       return result.data
     },
     [showToast, upsertJob],
@@ -696,7 +697,7 @@ export default function App() {
             onFindMorePeers={findMorePeers}
             onVerifyTorrent={verifyTorrent}
             onSetTorrentLimits={setTorrentLimits}
-            onSetTorrentFileSelection={setTorrentFileSelection}
+            onSetTorrentFilePriorities={setTorrentFilePriorities}
             onAddTorrent={() => {
               setDownloadSource('torrent')
               setView('downloads')

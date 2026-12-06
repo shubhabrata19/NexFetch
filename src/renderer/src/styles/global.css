@@ -3736,33 +3736,10 @@ body:has(.page--torrents) .toast {
   font-size: 10.5px;
 }
 
-.torrent-file-tools {
-  display: flex;
-  gap: 12px;
-  margin-bottom: 8px;
-}
-
 .torrent-files-panel {
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-
-.torrent-file-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.torrent-file-toolbar-spacer {
-  flex: 1;
-}
-
-.torrent-file-selection {
-  color: var(--muted);
-  font-size: 10.5px;
-  font-weight: 600;
 }
 
 .torrent-file-hint {
@@ -3772,8 +3749,261 @@ body:has(.page--torrents) .toast {
   line-height: 1.45;
 }
 
-label.torrent-file-row {
+.torrent-file-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.file-tree-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.file-tree-search {
+  width: 180px;
+  height: 32px;
+}
+
+.file-tree-sort,
+.file-tree-bulk {
+  width: auto;
+  height: 32px;
+  padding: 0 8px;
+}
+
+.file-tree-count {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.file-tree-toolbar-spacer {
+  flex: 1;
+}
+
+.torrent-file-tree-list {
+  max-height: 380px;
+}
+
+.torrent-file-tree-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 38px;
+}
+
+.torrent-file-tree-row .torrent-file-progress {
+  grid-column: 1 / -1;
+}
+
+.torrent-file-row--folder {
+  background: var(--surface-2);
+}
+
+.torrent-file-row--folder .torrent-file-name {
+  font-weight: 600;
+}
+
+.torrent-file-disclosure {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 10px;
+  background: none;
+  border: 0;
   cursor: pointer;
+}
+
+.torrent-file-disclosure--spacer {
+  cursor: default;
+}
+
+.torrent-file-count {
+  color: var(--muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.priority-select {
+  width: auto;
+  min-width: 92px;
+  height: 30px;
+  padding: 0 6px;
+  font-size: 10.5px;
+}
+
+.priority-chip {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.priority-chip--skip {
+  color: var(--muted);
+  background: var(--surface-3);
+}
+
+.priority-chip--low {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+
+.priority-chip--normal {
+  color: var(--muted);
+  background: var(--surface-2);
+}
+
+.priority-chip--high {
+  color: var(--success);
+  background: var(--success-soft);
+}
+
+.priority-chip--mixed {
+  color: var(--muted);
+  background: var(--surface-3);
+}
+
+.torrent-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.torrent-session-speed {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 260px;
+}
+
+.torrent-session-speed-label {
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 600;
+  text-align: right;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.speed-graph {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+
+.speed-graph-canvas {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.speed-graph-canvas svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.speed-graph-area {
+  fill: var(--accent-soft);
+  opacity: 0.7;
+}
+
+.speed-graph-line {
+  fill: none;
+  stroke-width: 1.6;
+}
+
+.speed-graph-line--download {
+  stroke: var(--accent);
+}
+
+.speed-graph-line--upload {
+  stroke: var(--success);
+  stroke-dasharray: 4 3;
+}
+
+.speed-graph-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.speed-graph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 0 2px;
+  color: var(--text);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.speed-graph-legend small {
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 500;
+}
+
+.speed-graph-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.speed-graph-legend-item--muted {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.speed-graph-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.speed-graph-dot--download {
+  background: var(--accent);
+}
+
+.speed-graph-dot--upload {
+  background: var(--success);
+}
+
+.speed-graph--compact .speed-graph-canvas {
+  background: transparent;
+}
+
+.speed-graph--compact .speed-graph-legend {
+  justify-content: flex-end;
+  font-size: 9.5px;
+}
+
+.torrent-speed-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.torrent-speed-stats {
+  margin-top: 0;
 }
 
 .torrent-file-list {

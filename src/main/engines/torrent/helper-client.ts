@@ -173,7 +173,7 @@ export class TorrentHelperClient {
   async add(params: {
     metadataPath: string
     savePath: string
-    fileIndices: number[]
+    filePriorities: number[]
     downloadLimitBytesPerSecond: number | null
     uploadLimitBytesPerSecond: number | null
     maxConnections: number | null
@@ -220,10 +220,13 @@ export class TorrentHelperClient {
     )
   }
 
-  async setFileSelection(infoHash: string, fileIndices: number[]): Promise<HelperTorrentStatus> {
+  async setFilePriorities(
+    infoHash: string,
+    filePriorities: number[],
+  ): Promise<HelperTorrentStatus> {
     return this.request<HelperTorrentStatus>(
-      'torrent.set_file_selection',
-      { infoHash, fileIndices },
+      'torrent.set_file_priorities',
+      { infoHash, filePriorities },
       20_000,
     )
   }

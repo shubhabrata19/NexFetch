@@ -1,4 +1,5 @@
 import type { DownloadJob, DownloadSource, EngineDetails, EngineId, JobId, JobOutput } from './job'
+import type { TorrentFilePriority } from './torrent'
 
 export type SourceInput = { kind: 'text'; value: string } | { kind: 'file'; path: string }
 
@@ -116,13 +117,13 @@ export interface DownloadEngine {
     maxConnections: number | null,
   ): Promise<void>
   /**
-   * Changes which files a live torrent job downloads and seeds. Returns the
-   * updated selection so the manager can persist it for restarts and resumes.
+   * Changes file priorities for a live torrent job. Returns the updated
+   * selection so the manager can persist it for restarts and resumes.
    */
-  setFileSelection?(
+  setFilePriorities?(
     job: DownloadJob,
     selection: EngineSelection,
-    fileIndices: number[],
+    filePriorities: TorrentFilePriority[],
   ): Promise<EngineSelection>
   findMorePeers?(job: DownloadJob): Promise<void>
   verify?(job: DownloadJob): Promise<void>

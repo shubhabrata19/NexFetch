@@ -35,6 +35,14 @@ export const httpSelectionSchema = z
 const rateLimitSchema = z.number().int().min(0).max(1_000_000_000).nullable()
 const peerLimitSchema = z.number().int().min(1).max(1000).nullable()
 
+/** Keep aligned with TORRENT_FILE_PRIORITY_VALUES. */
+const torrentFilePrioritySchema = z.union([
+  z.literal(0),
+  z.literal(1),
+  z.literal(4),
+  z.literal(7),
+])
+
 export const torrentSelectionSchema = z
   .object({
     fileIndices: z.array(z.number().int().min(0).max(50_000)).max(50_000),
@@ -54,10 +62,10 @@ export const torrentLimitsRequestSchema = z
   })
   .strict()
 
-export const torrentFileSelectionRequestSchema = z
+export const torrentFilePriorityRequestSchema = z
   .object({
     jobId: z.string().min(1).max(100),
-    fileIndices: z.array(z.number().int().min(0).max(50_000)).min(1).max(50_000),
+    filePriorities: z.array(torrentFilePrioritySchema).min(1).max(50_000),
   })
   .strict()
 
@@ -65,7 +73,7 @@ export const torrentSetupUpdateSchema = z
   .object({
     jobId: z.string().min(1).max(100),
     destination: z.string().min(1).max(4096),
-    fileIndices: z.array(z.number().int().min(0).max(50_000)).max(50_000),
+    filePriorities: z.array(torrentFilePrioritySchema).min(1).max(50_000),
     downloadLimitBytesPerSecond: rateLimitSchema,
     uploadLimitBytesPerSecond: rateLimitSchema,
     maxConnections: peerLimitSchema,

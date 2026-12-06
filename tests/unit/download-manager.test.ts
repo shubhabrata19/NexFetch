@@ -100,18 +100,24 @@ function createFixture(
       verification: null,
     }),
     setLimits: async () => undefined,
-    setFileSelection: async (_job, selection, fileIndices) => {
+    setFilePriorities: async (_job, selection, filePriorities) => {
       const details = selection.details?.engineId === 'torrent' ? selection.details : null
       return {
         ...selection,
-        data: { ...(selection.data as Record<string, unknown>), fileIndices },
+        data: {
+          ...(selection.data as Record<string, unknown>),
+          filePriorities,
+          fileIndices: filePriorities.flatMap((priority, index) =>
+            priority > 0 ? [index] : [],
+          ),
+        },
         details: details
           ? {
               ...details,
-              files: details.files.map((file) => ({
-                ...file,
-                selected: fileIndices.includes(file.index),
-              })),
+              files: details.files.map((file) => {
+                const priority = filePriorities[file.index] ?? 0
+                return { ...file, priority, selected: priority > 0 }
+              }),
             }
           : selection.details,
       }
@@ -237,6 +243,7 @@ function torrentPreview(): TorrentPreview {
         name: 'Sintel.mp4',
         sizeBytes: 123,
         selected: true,
+        priority: 4,
         executable: false,
         downloadedBytes: null,
       },
@@ -266,6 +273,7 @@ function torrentDetailsFor(paths: string[]): TorrentJobDetails {
       name: path.split('/').pop() ?? path,
       sizeBytes: 10,
       selected: true,
+      priority: 4,
       executable: false,
       downloadedBytes: null,
     })),
@@ -554,6 +562,7 @@ describe('download manager', () => {
       isPrivate: false,
       fileCount: 0,
       fileIndices: [],
+      filePriorities: [],
       downloadLimitBytesPerSecond: null,
       uploadLimitBytesPerSecond: null,
       maxConnections: null,
@@ -603,7 +612,11 @@ describe('download manager', () => {
   it('updates the selected files of a downloading torrent', async () => {
     const fixture = createFixture('complete')
     const details = torrentDetailsFor(['Sintel/Sintel.mp4', 'Sintel/extra.mkv'])
-    details.files = details.files.map((file) => ({ ...file, selected: file.index === 0 }))
+    details.files = details.files.map((file) => ({
+      ...file,
+      selected: file.index === 0,
+      priority: file.index === 0 ? 4 : 0,
+    }))
     const resolved: TorrentResolvedSelection = {
       metadataPath: 'C:/metadata.torrent',
       infoHash: TORRENT_HASH,
@@ -612,6 +625,7 @@ describe('download manager', () => {
       isPrivate: false,
       fileCount: 2,
       fileIndices: [0],
+      filePriorities: [4, 0],
       downloadLimitBytesPerSecond: null,
       uploadLimitBytesPerSecond: null,
       maxConnections: null,
@@ -642,15 +656,17 @@ describe('download manager', () => {
       }),
     )
 
-    const updated = await fixture.manager.setTorrentFileSelection('files-job', [0, 1])
+    const updated = await fixture.manager.setTorrentFilePriorities('files-job', [4, 7])
     expect(updated.details?.engineId).toBe('torrent')
     if (updated.details?.engineId === 'torrent') {
       expect(updated.details.files.map((file) => file.selected)).toEqual([true, true])
+      expect(updated.details.files.map((file) => file.priority)).toEqual([4, 7])
     }
 
     const persisted = fixture.jobs.get('files-job')
     const data = persisted?.selection?.data as TorrentResolvedSelection
     expect(data.fileIndices).toEqual([0, 1])
+    expect(data.filePriorities).toEqual([4, 7])
     expect(fixture.jobEvents).toContain('files-job:downloading')
     await fixture.manager.shutdown()
   })
@@ -674,7 +690,7 @@ describe('download manager', () => {
     )
 
     await expect(
-      fixture.manager.setTorrentFileSelection('done-job', [0]),
+      fixture.manager.setTorrentFilePriorities('done-job', [4]),
     ).rejects.toMatchObject({ code: 'INVALID_REQUEST' })
     await fixture.manager.shutdown()
   })

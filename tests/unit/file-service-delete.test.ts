@@ -36,6 +36,7 @@ function torrentDetails(
       name: file.name ?? file.path.split('/').pop() ?? file.path,
       sizeBytes: file.sizeBytes ?? 5,
       selected: file.selected ?? true,
+      priority: file.priority ?? 4,
       executable: false,
       downloadedBytes: null,
     })),

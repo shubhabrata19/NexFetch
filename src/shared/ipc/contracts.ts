@@ -3,6 +3,7 @@ import type { HttpPreviewEnvelope, HttpSelection } from '../domain/http'
 import type { DownloadJob } from '../domain/job'
 import type { AppError } from '../domain/errors'
 import type {
+  TorrentFilePriority,
   TorrentPreviewEnvelope,
   TorrentSelection,
   TorrentSetupUpdate,
@@ -89,9 +90,10 @@ export interface TorrentLimitsRequest {
   maxConnections: number | null
 }
 
-export interface TorrentFileSelectionRequest {
+export interface TorrentFilePriorityRequest {
   jobId: string
-  fileIndices: number[]
+  /** Index-aligned priorities for every file in the torrent. */
+  filePriorities: TorrentFilePriority[]
 }
 
 export interface YoutubePreviewRequest {

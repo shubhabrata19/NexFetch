@@ -14,10 +14,12 @@ import type { DownloadJob, DownloadSource, JobOutput } from '@shared/domain/job'
 import type {
   TorrentDiscovery,
   TorrentFileEntry,
+  TorrentFilePriority,
   TorrentJobDetails,
   TorrentPreview,
   TorrentResolvedSelection,
 } from '@shared/domain/torrent'
+import { TORRENT_FILE_PRIORITY } from '@shared/domain/torrent'
 import { parseTorrentSource } from '@shared/domain/torrent-magnet'
 import { sanitizeFilenameBase } from '@shared/security/filename'
 import { torrentSelectionSchema, torrentSetupUpdateSchema } from '@shared/validation/jobs'
@@ -65,9 +67,60 @@ function discoveryFor(isPrivate: boolean): TorrentDiscovery {
   }
 }
 
-function updateFilesSelected(files: TorrentFileEntry[], indices: number[]): TorrentFileEntry[] {
-  const selected = new Set(indices)
-  return files.map((file) => ({ ...file, selected: selected.has(file.index) }))
+function isFilePriority(value: unknown): value is TorrentFilePriority {
+  return (
+    value === TORRENT_FILE_PRIORITY.skip ||
+    value === TORRENT_FILE_PRIORITY.low ||
+    value === TORRENT_FILE_PRIORITY.normal ||
+    value === TORRENT_FILE_PRIORITY.high
+  )
+}
+
+function applyFilePriorities(
+  files: TorrentFileEntry[],
+  priorities: readonly TorrentFilePriority[],
+): TorrentFileEntry[] {
+  return files.map((file) => {
+    const priority = priorities[file.index] ?? TORRENT_FILE_PRIORITY.skip
+    return { ...file, priority, selected: priority > 0 }
+  })
+}
+
+function selectedIndicesFor(priorities: readonly TorrentFilePriority[]): number[] {
+  const indices: number[] = []
+  priorities.forEach((priority, index) => {
+    if (priority > 0) indices.push(index)
+  })
+  return indices
+}
+
+function validateFilePriorities(
+  priorities: readonly TorrentFilePriority[],
+  fileCount: number,
+): void {
+  if (priorities.length !== fileCount) {
+    throw new DomainError('INVALID_REQUEST', 'The torrent file selection is invalid.')
+  }
+  if (!priorities.some((priority) => priority > 0)) {
+    throw new DomainError('INVALID_REQUEST', 'Select at least one file to download.')
+  }
+}
+
+/** Fills priorities for job records persisted before the priority model existed. */
+function normalizeSelectionPriorities(
+  selection: TorrentResolvedSelection,
+): TorrentFilePriority[] {
+  const stored = selection.filePriorities
+  if (Array.isArray(stored) && stored.length > 0) {
+    return Array.from({ length: selection.fileCount }, (_, index) => {
+      const value: unknown = stored[index]
+      return isFilePriority(value) ? value : TORRENT_FILE_PRIORITY.normal
+    })
+  }
+  const selected = new Set(selection.fileIndices ?? [])
+  return Array.from({ length: selection.fileCount }, (_, index) =>
+    selected.has(index) ? TORRENT_FILE_PRIORITY.normal : TORRENT_FILE_PRIORITY.skip,
+  )
 }
 
 function selectedFiles(files: TorrentFileEntry[]): TorrentFileEntry[] {
@@ -252,6 +305,12 @@ export class TorrentEngine implements DownloadEngine {
 
     const settings = this.settings.get()
     const seedAfterComplete = parsed.data.seedAfterComplete ?? settings.torrentSeedAfterComplete
+    const selectedIndices = new Set(validIndices)
+    const filePriorities = data.files.map((file) =>
+      selectedIndices.has(file.index)
+        ? TORRENT_FILE_PRIORITY.normal
+        : TORRENT_FILE_PRIORITY.skip,
+    )
     const resolved: TorrentResolvedSelection = {
       metadataPath: data.metadataPath,
       infoHash: data.infoHash,
@@ -260,6 +319,7 @@ export class TorrentEngine implements DownloadEngine {
       isPrivate: data.isPrivate,
       fileCount: data.fileCount,
       fileIndices: validIndices,
+      filePriorities,
       downloadLimitBytesPerSecond: parsed.data.downloadLimitBytesPerSecond ?? null,
       uploadLimitBytesPerSecond: parsed.data.uploadLimitBytesPerSecond ?? null,
       maxConnections: parsed.data.maxConnections ?? null,
@@ -271,7 +331,7 @@ export class TorrentEngine implements DownloadEngine {
       infoHash: data.infoHash,
       hashVersion: data.hashVersion,
       isPrivate: data.isPrivate,
-      files: updateFilesSelected(data.files, validIndices),
+      files: applyFilePriorities(data.files, filePriorities),
       trackers: data.trackers,
       peers: [],
       seedsConnected: null,
@@ -310,16 +370,14 @@ export class TorrentEngine implements DownloadEngine {
       throw new DomainError('INTERNAL_ERROR', 'The torrent job is missing its setup details.')
     }
 
-    const validIndices = [...new Set(parsed.data.fileIndices)].filter(
-      (index) => index >= 0 && index < details.files.length,
-    )
-    if (validIndices.length === 0) {
-      throw new DomainError('INVALID_REQUEST', 'Select at least one file to download.')
-    }
+    const filePriorities = parsed.data.filePriorities
+    validateFilePriorities(filePriorities, details.files.length)
+    const validIndices = selectedIndicesFor(filePriorities)
 
     const resolved: TorrentResolvedSelection = {
       ...current,
       fileIndices: validIndices,
+      filePriorities,
       downloadLimitBytesPerSecond: parsed.data.downloadLimitBytesPerSecond,
       uploadLimitBytesPerSecond: parsed.data.uploadLimitBytesPerSecond,
       maxConnections: parsed.data.maxConnections,
@@ -331,7 +389,7 @@ export class TorrentEngine implements DownloadEngine {
       data: resolved,
       details: {
         ...details,
-        files: updateFilesSelected(details.files, validIndices),
+        files: applyFilePriorities(details.files, filePriorities),
         downloadLimitBytesPerSecond: resolved.downloadLimitBytesPerSecond,
         uploadLimitBytesPerSecond: resolved.uploadLimitBytesPerSecond,
         maxConnections: resolved.maxConnections,
@@ -359,6 +417,8 @@ export class TorrentEngine implements DownloadEngine {
     const uploadLimit = selection.uploadLimitBytesPerSecond ?? settings.maxUploadRateBytesPerSecond
     const multiFile = selection.fileCount > 1
     const savePath = multiFile ? dirname(job.destination) : job.destination
+    // Jobs persisted before the priority model only carry fileIndices.
+    const filePriorities = normalizeSelectionPriorities(selection)
 
     return new Promise<EngineResult>((resolve, reject) => {
       let settled = false
@@ -482,7 +542,7 @@ export class TorrentEngine implements DownloadEngine {
         .add({
           metadataPath: selection.metadataPath,
           savePath,
-          fileIndices: selection.fileIndices,
+          filePriorities,
           downloadLimitBytesPerSecond: downloadLimit,
           uploadLimitBytesPerSecond: uploadLimit,
           maxConnections: selection.maxConnections ?? null,
@@ -525,10 +585,10 @@ export class TorrentEngine implements DownloadEngine {
     )
   }
 
-  async setFileSelection(
+  async setFilePriorities(
     job: DownloadJob,
     selection: EngineSelection,
-    fileIndices: number[],
+    filePriorities: TorrentFilePriority[],
   ): Promise<EngineSelection> {
     const current = selection.data as TorrentResolvedSelection
     // Prefer the live job details: selection.details is only refreshed on
@@ -543,19 +603,18 @@ export class TorrentEngine implements DownloadEngine {
       throw new DomainError('INTERNAL_ERROR', 'The torrent job is missing its file details.')
     }
 
-    const validIndices = [...new Set(fileIndices)].filter(
-      (index) => index >= 0 && index < details.files.length,
+    const priorities = filePriorities.map((priority) =>
+      isFilePriority(priority) ? priority : TORRENT_FILE_PRIORITY.normal,
     )
-    if (validIndices.length === 0) {
-      throw new DomainError('INVALID_REQUEST', 'Select at least one file to download.')
-    }
+    validateFilePriorities(priorities, details.files.length)
+    const fileIndices = selectedIndicesFor(priorities)
 
     // Only push to the helper while a torrent handle is live. Paused and
-    // queued jobs persist the new selection and the next add() applies it.
+    // queued jobs persist the new priorities and the next add() applies them.
     const active = this.active.get(job.id)
     if (active) {
       try {
-        await this.helper.setFileSelection(active.infoHash, validIndices)
+        await this.helper.setFilePriorities(active.infoHash, priorities)
       } catch (error) {
         throw this.toDomainError(error)
       }
@@ -563,8 +622,8 @@ export class TorrentEngine implements DownloadEngine {
 
     return {
       ...selection,
-      data: { ...current, fileIndices: validIndices },
-      details: { ...details, files: updateFilesSelected(details.files, validIndices) },
+      data: { ...current, fileIndices, filePriorities: priorities },
+      details: { ...details, files: applyFilePriorities(details.files, priorities) },
     }
   }
 

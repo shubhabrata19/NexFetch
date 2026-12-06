@@ -444,20 +444,27 @@ def safe_torrent_info(path: str) -> Any:
     return ti
 
 
-def file_entries(ti: Any, selected_indices: Optional[set[int]] = None) -> List[Dict[str, Any]]:
+def file_entries(
+    ti: Any, priorities: Optional[List[int]] = None
+) -> List[Dict[str, Any]]:
     entries: List[Dict[str, Any]] = []
-    selected = selected_indices
     for index, entry in enumerate(ti.files()):
         normalized = entry.path.replace("\\", "/")
         name = normalized.rsplit("/", 1)[-1]
         extension = os.path.splitext(name)[1].lower()
+        priority = (
+            priorities[index]
+            if priorities is not None and index < len(priorities)
+            else DEFAULT_FILE_PRIORITY
+        )
         entries.append(
             {
                 "index": index,
                 "path": normalized,
                 "name": name,
                 "sizeBytes": int(entry.size),
-                "selected": selected is None or index in selected,
+                "selected": priority > 0,
+                "priority": priority,
                 "executable": extension in EXECUTABLE_EXTENSIONS,
                 "downloadedBytes": None,
             }
@@ -619,8 +626,41 @@ class TorrentRuntime:
             0, min(1000, as_int(options.get("maxConnections"), 0) or 0)
         )
         self.seed_after_complete = as_bool(options.get("seedAfterComplete"), False)
-        self.selected: set[int] = set(as_int_list(options.get("fileIndices")))
+        self.priorities: List[int] = as_priority_list(options.get("filePriorities"))
         self.trackers: List[Dict[str, Any]] = []
+
+
+FILE_PRIORITY_VALUES = {0, 1, 4, 7}
+DEFAULT_FILE_PRIORITY = 4
+
+
+def as_priority_list(value: Any) -> List[int]:
+    result: List[int] = []
+    if not isinstance(value, list):
+        return result
+    for item in value:
+        number = as_int(item)
+        if number in FILE_PRIORITY_VALUES:
+            result.append(number)
+    return result
+
+
+def normalize_file_priorities(value: Any, num_files: int) -> List[int]:
+    raw = as_priority_list(value)
+    priorities: List[int] = []
+    for index in range(num_files):
+        number = raw[index] if index < len(raw) else DEFAULT_FILE_PRIORITY
+        priorities.append(number)
+    return priorities
+
+
+def priorities_from_indices(value: Any, num_files: int) -> List[int]:
+    indices = set(as_int_list(value))
+    if not indices:
+        return [DEFAULT_FILE_PRIORITY for _ in range(num_files)]
+    return [
+        DEFAULT_FILE_PRIORITY if index in indices else 0 for index in range(num_files)
+    ]
 
 
 def as_int_list(value: Any) -> List[int]:
@@ -880,9 +920,18 @@ class Session:
             metadata_path = str(params.get("metadataPath", ""))
             original_ti = safe_torrent_info(metadata_path)
             info_hash, version = torrent_hash_info(original_ti)
-            file_indices = as_int_list(params.get("fileIndices"))
-            if not file_indices:
-                file_indices = list(range(original_ti.num_files()))
+            raw_priorities = params.get("filePriorities")
+            priorities = (
+                normalize_file_priorities(raw_priorities, original_ti.num_files())
+                if isinstance(raw_priorities, list) and raw_priorities
+                else priorities_from_indices(
+                    params.get("fileIndices"), original_ti.num_files()
+                )
+            )
+            if not any(priority > 0 for priority in priorities):
+                raise HelperError(
+                    "INVALID_REQUEST", "Select at least one file to download."
+                )
 
             if info_hash in self.torrents:
                 runtime = self.torrents[info_hash]
@@ -890,17 +939,11 @@ class Session:
                 runtime.seed_after_complete = as_bool(
                     params.get("seedAfterComplete"), runtime.seed_after_complete
                 )
-                # A resume/restart must honor a selection changed while paused.
-                requested = set(file_indices)
-                if requested != runtime.selected:
-                    runtime.selected = requested
+                # A resume/restart must honor priorities changed while paused.
+                if priorities != runtime.priorities:
+                    runtime.priorities = priorities
                     try:
-                        runtime.handle.prioritize_files(
-                            [
-                                1 if index in requested else 0
-                                for index in range(original_ti.num_files())
-                            ]
-                        )
+                        runtime.handle.prioritize_files(priorities)
                     except Exception:
                         pass
                 runtime.stopped = False
@@ -938,9 +981,6 @@ class Session:
                         | lt.torrent_flags.disable_pex
                         | lt.torrent_flags.disable_lsd
                     )
-                priorities = [
-                    1 if index in file_indices else 0 for index in range(ti.num_files())
-                ]
                 add_params.file_priorities = priorities
                 try:
                     handle = session.add_torrent(add_params)
@@ -955,7 +995,7 @@ class Session:
                     pass
 
             runtime = TorrentRuntime(handle, metadata_path, ti.name() or "Torrent", params)
-            runtime.selected = set(file_indices)
+            runtime.priorities = priorities
             runtime.trackers = tracker_entries(ti)
             self.torrents[info_hash] = runtime
             return self.torrent_payload(runtime)
@@ -1034,19 +1074,19 @@ class Session:
                     pass
             return self.torrent_payload(runtime)
 
-    def set_file_selection(self, params: Dict[str, Any]) -> Dict[str, Any]:
+    def set_file_priorities(self, params: Dict[str, Any]) -> Dict[str, Any]:
         with self.lock:
             runtime = self._get_runtime(params)
-            indices = as_int_list(params.get("fileIndices"))
             ti = runtime.handle.get_torrent_info()
-            if not indices:
-                indices = list(range(ti.num_files()))
-            if any(index < 0 or index >= ti.num_files() for index in indices):
-                raise HelperError("INVALID_REQUEST", "The file selection is invalid.")
-            runtime.selected = set(indices)
-            runtime.handle.prioritize_files(
-                [1 if index in runtime.selected else 0 for index in range(ti.num_files())]
+            priorities = normalize_file_priorities(
+                params.get("filePriorities"), ti.num_files()
             )
+            if not any(priority > 0 for priority in priorities):
+                raise HelperError(
+                    "INVALID_REQUEST", "Select at least one file to download."
+                )
+            runtime.priorities = priorities
+            runtime.handle.prioritize_files(priorities)
             return self.torrent_payload(runtime)
 
     def find_more_peers(self, params: Dict[str, Any]) -> Dict[str, Any]:
@@ -1301,13 +1341,19 @@ class Session:
             for index, entry in enumerate(ti.files()):
                 normalized = entry.path.replace("\\", "/")
                 name = normalized.rsplit("/", 1)[-1]
+                priority = (
+                    runtime.priorities[index]
+                    if index < len(runtime.priorities)
+                    else DEFAULT_FILE_PRIORITY
+                )
                 files.append(
                     {
                         "index": index,
                         "path": normalized,
                         "name": name,
                         "sizeBytes": int(entry.size),
-                        "selected": index in runtime.selected,
+                        "selected": priority > 0,
+                        "priority": priority,
                         "executable": os.path.splitext(name)[1].lower()
                         in EXECUTABLE_EXTENSIONS,
                         "downloadedBytes": (
@@ -1479,8 +1525,8 @@ def handle_request(session: Session, request: Dict[str, Any]) -> None:
             result = session.set_limits(params)
         elif method == "torrent.set_seed_policy":
             result = session.set_seed_policy(params)
-        elif method == "torrent.set_file_selection":
-            result = session.set_file_selection(params)
+        elif method == "torrent.set_file_priorities":
+            result = session.set_file_priorities(params)
         elif method == "torrent.find_more_peers":
             result = session.find_more_peers(params)
         elif method == "torrent.verify":

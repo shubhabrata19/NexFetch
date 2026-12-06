@@ -45,8 +45,14 @@ behind one queue, one history, and one persistence layer.
   - web seeds and torrent-provided DHT nodes stripped without changing the info
     hash;
   - private torrents automatically disable DHT/PEX/LSD.
-- File selection, pause/resume, per-torrent download/upload/peer limits, peer and
-  tracker tables, recheck/verify, and explicit user-controlled seeding.
+- File priorities (skip / low / normal / high), editable before starting and
+  while downloading, paused, verifying, or seeding. Files are grouped into a
+  collapsible folder tree with search, sort, expand/collapse, and bulk priority
+  actions.
+- Live per-torrent speed graph in a dedicated **Speed** tab, plus a session-wide
+  torrent speed chart on the Torrents page.
+- Pause/resume, per-torrent download/upload/peer limits, peer and tracker tables,
+  recheck/verify, and explicit user-controlled seeding.
 - Peer connections are filtered against private address ranges; encryption is
   enabled.
 

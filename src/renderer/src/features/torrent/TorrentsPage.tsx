@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { DownloadJob, Settings, TorrentSetupUpdateRequest } from '@shared/ipc/contracts'
 import type {
   TorrentFileEntry,
+  TorrentFilePriority,
   TorrentJobDetails,
   TorrentPeerEntry,
   TorrentTrackerEntry,
 } from '@shared/domain/torrent'
+import { TORRENT_FILE_PRIORITY } from '@shared/domain/torrent'
 import { Icon } from '../../components/Icon'
 import { PeerLimitInput } from '../../components/PeerLimitInput'
 import {
@@ -24,6 +26,21 @@ import {
 } from '../../lib/torrent-limits'
 import { cleanPeerClientName, sortPeers } from './peer-sort'
 import type { PeerSortDirection, PeerSortKey } from './peer-sort'
+import {
+  buildFileTree,
+  collectFolderKeys,
+  effectiveFilePriority,
+  prioritiesMatch,
+  selectedBytesForPriorities,
+} from './file-tree'
+import type { SortDirection, TorrentFileSortKey } from './file-tree'
+import { SpeedGraph } from './SpeedGraph'
+import {
+  getGlobalSpeedHistory,
+  getTorrentSpeedHistory,
+  recordSpeedSamples,
+} from './speed-history'
+import { TorrentFileTree, allFolderKeys } from './TorrentFileTree'
 
 interface TorrentsPageProps {
   settings: Settings
@@ -48,20 +65,20 @@ interface TorrentsPageProps {
     uploadLimitBytesPerSecond: number | null,
     maxConnections: number | null,
   ) => Promise<DownloadJob | null>
-  onSetTorrentFileSelection: (
+  onSetTorrentFilePriorities: (
     jobId: string,
-    fileIndices: number[],
+    filePriorities: TorrentFilePriority[],
   ) => Promise<DownloadJob | null>
   onAddTorrent: () => void
   onOpenSettings: () => void
 }
 
 type TorrentFilter = 'all' | 'setup' | 'downloading' | 'seeding' | 'completed'
-type DetailTab = 'files' | 'peers' | 'trackers' | 'discovery'
+type DetailTab = 'files' | 'speed' | 'peers' | 'trackers' | 'discovery'
 
 interface SetupState {
   destination: string
-  selected: Set<number>
+  priorities: Map<number, TorrentFilePriority>
   downloadLimit: RateLimitDraft
   uploadLimit: RateLimitDraft
   maxConnections: string
@@ -141,8 +158,7 @@ function isCompletedJob(job: DownloadJob): boolean {
   return job.status === 'completed' || job.status === 'failed' || job.status === 'cancelled'
 }
 
-/** Torrent states where the file selection can still be changed. */
-function canEditFileSelection(job: DownloadJob): boolean {
+function canEditFilePriorities(job: DownloadJob): boolean {
   return (
     job.status === 'queued' ||
     job.status === 'downloading' ||
@@ -150,12 +166,6 @@ function canEditFileSelection(job: DownloadJob): boolean {
     job.status === 'paused' ||
     job.status === 'seeding'
   )
-}
-
-function setsEqual(a: Set<number>, b: Set<number>): boolean {
-  if (a.size !== b.size) return false
-  for (const value of a) if (!b.has(value)) return false
-  return true
 }
 
 function effectiveRate(override: number | null, global: number): number {
@@ -167,10 +177,30 @@ function effectiveRateLabel(override: number | null, global: number): string {
   return value > 0 ? formatSpeed(value) : 'Unlimited'
 }
 
-function selectedSize(files: TorrentFileEntry[], selected: Set<number>): number {
-  return files
-    .filter((file) => selected.has(file.index))
-    .reduce((total, file) => total + file.sizeBytes, 0)
+/** Reads a persisted priority, tolerating jobs saved before the priority model. */
+function filePriority(file: TorrentFileEntry): TorrentFilePriority {
+  return (
+    file.priority ??
+    (file.selected ? TORRENT_FILE_PRIORITY.normal : TORRENT_FILE_PRIORITY.skip)
+  )
+}
+
+function priorityMapFor(files: TorrentFileEntry[]): Map<number, TorrentFilePriority> {
+  return new Map(files.map((file) => [file.index, filePriority(file)]))
+}
+
+function selectedSize(
+  files: TorrentFileEntry[],
+  priorities: ReadonlyMap<number, TorrentFilePriority>,
+): number {
+  return selectedBytesForPriorities(files, priorities)
+}
+
+function hasSelectedPriority(
+  files: TorrentFileEntry[],
+  priorities: ReadonlyMap<number, TorrentFilePriority>,
+): boolean {
+  return files.some((file) => effectiveFilePriority(file, priorities) > 0)
 }
 
 function peerLabel(peer: TorrentPeerEntry): string {
@@ -334,99 +364,6 @@ function TorrentListItem({
           <Icon name="x" size={13} />
         </button>
       </div>
-    </div>
-  )
-}
-
-function SetupFileList({
-  files,
-  selected,
-  onToggle,
-}: {
-  files: TorrentFileEntry[]
-  selected: Set<number>
-  onToggle: (index: number, value: boolean) => void
-}) {
-  return (
-    <div className="torrent-file-list">
-      {files.map((file) => (
-        <label className="torrent-file-row" key={file.index}>
-          <input
-            className="checkbox-input"
-            type="checkbox"
-            checked={selected.has(file.index)}
-            onChange={(event) => onToggle(file.index, event.target.checked)}
-          />
-          <span className="torrent-file-main">
-            <span className="torrent-file-name" title={file.path}>
-              {file.path}
-            </span>
-            {file.executable ? <span className="badge badge--warning">Executable</span> : null}
-          </span>
-          <span className="torrent-file-size">{formatBytes(file.sizeBytes)}</span>
-        </label>
-      ))}
-    </div>
-  )
-}
-
-function LiveFileList({
-  files,
-  selected,
-  editable = false,
-  onToggle,
-}: {
-  files: TorrentFileEntry[]
-  selected: Set<number>
-  editable?: boolean
-  onToggle?: (index: number, value: boolean) => void
-}) {
-  return (
-    <div className="torrent-file-list">
-      {files.map((file) => {
-        const percent =
-          file.downloadedBytes !== null && file.sizeBytes > 0
-            ? Math.min(100, (file.downloadedBytes / file.sizeBytes) * 100)
-            : 0
-        const rowClass = `torrent-file-row${selected.has(file.index) ? '' : ' torrent-file-row--skipped'}`
-        const content = (
-          <>
-            {editable ? (
-              <input
-                className="checkbox-input"
-                type="checkbox"
-                checked={selected.has(file.index)}
-                aria-label={`Download ${file.path}`}
-                onChange={(event) => onToggle?.(file.index, event.target.checked)}
-              />
-            ) : null}
-            <span className="torrent-file-main">
-              <span className="torrent-file-name" title={file.path}>
-                {file.path}
-              </span>
-              {file.executable ? <span className="badge badge--warning">Executable</span> : null}
-            </span>
-            <span className="torrent-file-size">
-              {file.downloadedBytes !== null ? formatBytes(file.downloadedBytes) : '—'} /{' '}
-              {formatBytes(file.sizeBytes)}
-            </span>
-            <span className="torrent-file-progress">
-              <span className="progress-track progress-track--compact">
-                <span className="progress-fill" style={{ width: `${percent}%` }} />
-              </span>
-            </span>
-          </>
-        )
-        return editable ? (
-          <label className={rowClass} key={file.index}>
-            {content}
-          </label>
-        ) : (
-          <div className={rowClass} key={file.index}>
-            {content}
-          </div>
-        )
-      })}
     </div>
   )
 }
@@ -754,7 +691,7 @@ export function TorrentsPage({
   onFindMorePeers,
   onVerifyTorrent,
   onSetTorrentLimits,
-  onSetTorrentFileSelection,
+  onSetTorrentFilePriorities,
   onAddTorrent,
   onOpenSettings,
 }: TorrentsPageProps) {
@@ -781,7 +718,12 @@ export function TorrentsPage({
   const [applyingFiles, setApplyingFiles] = useState(false)
   const [filesFeedback, setFilesFeedback] = useState<string | null>(null)
   const [filesError, setFilesError] = useState<string | null>(null)
-  const [filesDraft, setFilesDraft] = useState<Set<number>>(new Set())
+  const [filesDraft, setFilesDraft] = useState<Map<number, TorrentFilePriority>>(new Map())
+  const [fileQuery, setFileQuery] = useState('')
+  const [fileSortKey, setFileSortKey] = useState<TorrentFileSortKey>('name')
+  const [fileSortDirection, setFileSortDirection] = useState<SortDirection>('asc')
+  const [expandedFolders, setExpandedFolders] = useState<Set<string>>(new Set())
+  const [, setSpeedTick] = useState(0)
   const [peerSortKey, setPeerSortKey] = useState<PeerSortKey>('address')
   const [peerSortDirection, setPeerSortDirection] = useState<PeerSortDirection>('asc')
 
@@ -840,7 +782,7 @@ export function TorrentsPage({
     }
     setSetup({
       destination: selected.destination,
-      selected: new Set(details.files.filter((file) => file.selected).map((file) => file.index)),
+      priorities: priorityMapFor(details.files),
       downloadLimit: rateDraftFromBytes(details.downloadLimitBytesPerSecond),
       uploadLimit: rateDraftFromBytes(details.uploadLimitBytesPerSecond),
       maxConnections: peerLimitDraft(details.maxConnections),
@@ -859,11 +801,7 @@ export function TorrentsPage({
   }, [])
 
   const syncLiveFiles = useCallback((details: TorrentJobDetails | null): void => {
-    setFilesDraft(
-      new Set(
-        details?.files.filter((file) => file.selected).map((file) => file.index) ?? [],
-      ),
-    )
+    setFilesDraft(priorityMapFor(details?.files ?? []))
   }, [])
 
   useEffect(() => {
@@ -873,7 +811,33 @@ export function TorrentsPage({
     setFilesOpen(false)
     setFilesFeedback(null)
     setFilesError(null)
+    setFileQuery('')
   }, [selected?.id])
+
+  // Default the tree to fully expanded for typical torrents, and to root
+  // folders only for very large ones. Re-runs when metadata becomes available.
+  useEffect(() => {
+    const files = selectedDetails?.files ?? []
+    const folderKeys = collectFolderKeys(buildFileTree(files))
+    setExpandedFolders(
+      new Set(files.length <= 300 ? folderKeys : folderKeys.filter((key) => !key.includes('/'))),
+    )
+    // Only re-initialize when the selected torrent or its file count changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected?.id, selectedDetails?.files.length])
+
+  // Sample torrent speeds once per second for the global header graph and the
+  // per-torrent Speed tab. History is kept in a module-level store.
+  const jobsRef = useRef(jobs)
+  jobsRef.current = jobs
+  useEffect(() => {
+    recordSpeedSamples(jobsRef.current)
+    const timer = setInterval(() => {
+      recordSpeedSamples(jobsRef.current)
+      setSpeedTick((tick) => tick + 1)
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     syncLiveLimits(selectedDetails)
@@ -919,7 +883,7 @@ export function TorrentsPage({
   }
 
   const startDownload = async (): Promise<void> => {
-    if (!selected || !setup) return
+    if (!selected || !selectedDetails || !setup) return
     const downloadLimit = rateDraftToBytes(setup.downloadLimit)
     const uploadLimit = rateDraftToBytes(setup.uploadLimit)
     const maxConnections = parsePeerLimit(setup.maxConnections)
@@ -929,7 +893,10 @@ export function TorrentsPage({
       )
       return
     }
-    if (setup.selected.size === 0) {
+    const filePriorities = selectedDetails.files.map(
+      (file) => setup.priorities.get(file.index) ?? filePriority(file),
+    )
+    if (!filePriorities.some((priority) => priority > 0)) {
       setSetupError('Select at least one file.')
       return
     }
@@ -939,7 +906,7 @@ export function TorrentsPage({
       const job = await onStartSetup({
         jobId: selected.id,
         destination: setup.destination,
-        fileIndices: [...setup.selected],
+        filePriorities,
         downloadLimitBytesPerSecond: downloadLimit,
         uploadLimitBytesPerSecond: uploadLimit,
         maxConnections,
@@ -1028,19 +995,66 @@ export function TorrentsPage({
     }
   }
 
-  const filesEditable = selected !== null && canEditFileSelection(selected)
-  const persistedFileSelection = useMemo(
-    () =>
-      new Set(
-        selectedDetails?.files.filter((file) => file.selected).map((file) => file.index) ?? [],
-      ),
+  const filesEditable = selected !== null && canEditFilePriorities(selected)
+  const persistedPriorities = useMemo(
+    () => priorityMapFor(selectedDetails?.files ?? []),
     [selectedDetails],
   )
-  const filesDirty = filesOpen && !setsEqual(persistedFileSelection, filesDraft)
+  const filesDirty = filesOpen && !prioritiesMatch(persistedPriorities, filesDraft)
+  const filesDraftHasSelection = selectedDetails
+    ? hasSelectedPriority(selectedDetails.files, filesDraft)
+    : false
 
   useEffect(() => {
     if (!filesEditable) setFilesOpen(false)
   }, [filesEditable])
+
+  const toggleFolder = useCallback((key: string): void => {
+    setExpandedFolders((current) => {
+      const next = new Set(current)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }, [])
+
+  const expandAllFolders = useCallback((): void => {
+    setExpandedFolders(new Set(allFolderKeys(selectedDetails?.files ?? [])))
+  }, [selectedDetails])
+
+  const collapseAllFolders = useCallback((): void => {
+    setExpandedFolders(new Set())
+  }, [])
+
+  const toggleFileSortDirection = useCallback((): void => {
+    setFileSortDirection((direction) => (direction === 'asc' ? 'desc' : 'asc'))
+  }, [])
+
+  const updateLiveDraft = useCallback(
+    (indices: number[], priority: TorrentFilePriority): void => {
+      setFilesDraft((current) => {
+        const next = new Map(current)
+        for (const index of indices) next.set(index, priority)
+        return next
+      })
+      setFilesError(null)
+      setFilesFeedback(null)
+    },
+    [],
+  )
+
+  const updateSetupDraft = useCallback(
+    (indices: number[], priority: TorrentFilePriority): void => {
+      setSetup((current) => {
+        if (!current) return current
+        const next = new Map(current.priorities)
+        for (const index of indices) next.set(index, priority)
+        return { ...current, priorities: next }
+      })
+      setSetupError(null)
+    },
+    [],
+  )
 
   const toggleFilesEdit = (): void => {
     if (filesOpen) {
@@ -1061,28 +1075,33 @@ export function TorrentsPage({
   }
 
   const applyLiveFiles = async (): Promise<void> => {
-    if (!selected || !filesOpen) return
-    if (filesDraft.size === 0) {
-      setFilesError('Select at least one file.')
+    if (!selected || !selectedDetails || !filesOpen) return
+    const priorities = selectedDetails.files.map(
+      (file) => filesDraft.get(file.index) ?? filePriority(file),
+    )
+    if (!priorities.some((priority) => priority > 0)) {
+      setFilesError('Select at least one file to download.')
       return
     }
     setApplyingFiles(true)
     setFilesError(null)
     setFilesFeedback(null)
     try {
-      const job = await onSetTorrentFileSelection(selected.id, [...filesDraft])
+      const job = await onSetTorrentFilePriorities(selected.id, priorities)
       if (job) {
         setFilesOpen(false)
-        setFilesFeedback('File selection updated.')
+        setFilesFeedback('File priorities updated.')
       } else {
-        setFilesError('The file selection could not be updated.')
+        setFilesError('The file priorities could not be updated.')
       }
     } catch {
-      setFilesError('The file selection could not be updated.')
+      setFilesError('The file priorities could not be updated.')
     } finally {
       setApplyingFiles(false)
     }
   }
+
+  const globalSpeedSamples = getGlobalSpeedHistory()
 
   return (
     <div className="page page--torrents">
@@ -1094,14 +1113,27 @@ export function TorrentsPage({
             Files, peers, trackers, and seeding for every torrent in the queue.
           </p>
         </div>
-        <button
-          type="button"
-          className="button button--primary button--small"
-          onClick={onAddTorrent}
-        >
-          <Icon name="download" size={16} />
-          Add torrent
-        </button>
+        <div className="torrent-header-actions">
+          {torrents.length > 0 ? (
+            <div className="torrent-session-speed" aria-label="All torrents speed">
+              <span className="torrent-session-speed-label">All torrents · last 3 min</span>
+              <SpeedGraph
+                compact
+                height={38}
+                samples={globalSpeedSamples}
+                label="All torrents speed over the last three minutes"
+              />
+            </div>
+          ) : null}
+          <button
+            type="button"
+            className="button button--primary button--small"
+            onClick={onAddTorrent}
+          >
+            <Icon name="download" size={16} />
+            Add torrent
+          </button>
+        </div>
       </header>
 
       <div className="torrents-workspace">
@@ -1312,39 +1344,31 @@ export function TorrentsPage({
                     <div className="torrent-section-heading">
                       <h3>Files</h3>
                       <span>
-                        {formatBytes(selectedSize(selectedDetails.files, setup.selected))} selected
+                        {formatBytes(selectedSize(selectedDetails.files, setup.priorities))} selected
                       </span>
                     </div>
-                    <div className="torrent-file-tools">
-                      <button
-                        type="button"
-                        className="button button--ghost button--small"
-                        onClick={() =>
-                          setSetup({
-                            ...setup,
-                            selected: new Set(selectedDetails.files.map((file) => file.index)),
-                          })
-                        }
-                      >
-                        Select all
-                      </button>
-                      <button
-                        type="button"
-                        className="button button--ghost button--small"
-                        onClick={() => setSetup({ ...setup, selected: new Set() })}
-                      >
-                        Select none
-                      </button>
-                    </div>
-                    <SetupFileList
+                    <TorrentFileTree
                       files={selectedDetails.files}
-                      selected={setup.selected}
-                      onToggle={(index, value) => {
-                        const next = new Set(setup.selected)
-                        if (value) next.add(index)
-                        else next.delete(index)
-                        setSetup({ ...setup, selected: next })
-                      }}
+                      priorities={setup.priorities}
+                      editable
+                      showProgress={false}
+                      onSetPriority={updateSetupDraft}
+                      query={fileQuery}
+                      onQueryChange={setFileQuery}
+                      sortKey={fileSortKey}
+                      sortDirection={fileSortDirection}
+                      onSortKeyChange={setFileSortKey}
+                      onToggleSortDirection={toggleFileSortDirection}
+                      expanded={expandedFolders}
+                      onToggleFolder={toggleFolder}
+                      onExpandAll={expandAllFolders}
+                      onCollapseAll={collapseAllFolders}
+                      onBulkPriority={(priority) =>
+                        updateSetupDraft(
+                          selectedDetails.files.map((file) => file.index),
+                          priority,
+                        )
+                      }
                     />
                   </section>
 
@@ -1482,12 +1506,12 @@ export function TorrentsPage({
                       type="button"
                       className="button button--primary button--download"
                       onClick={() => void startDownload()}
-                      disabled={starting || setup.selected.size === 0}
+                      disabled={starting || !hasSelectedPriority(selectedDetails.files, setup.priorities)}
                     >
                       <Icon name="download" size={18} />
                       {starting
                         ? 'Starting…'
-                        : `Download ${formatBytes(selectedSize(selectedDetails.files, setup.selected))}`}
+                        : `Download ${formatBytes(selectedSize(selectedDetails.files, setup.priorities))}`}
                     </button>
                   </div>
                 </div>
@@ -1702,6 +1726,7 @@ export function TorrentsPage({
                     {(
                       [
                         ['files', 'Files'],
+                        ['speed', 'Speed'],
                         ['peers', 'Peers'],
                         ['trackers', 'Trackers'],
                         ['discovery', 'Discovery'],
@@ -1723,93 +1748,83 @@ export function TorrentsPage({
                   <section className="torrent-tab-body">
                     {detailTab === 'files' ? (
                       <div className="torrent-files-panel">
-                        {filesEditable ? (
-                          <div className="torrent-file-toolbar">
-                            {filesOpen ? (
-                              <>
-                                <button
-                                  type="button"
-                                  className="button button--ghost button--small"
-                                  onClick={() =>
-                                    setFilesDraft(
-                                      new Set(selectedDetails.files.map((file) => file.index)),
-                                    )
-                                  }
-                                  disabled={applyingFiles}
-                                >
-                                  Select all
-                                </button>
-                                <button
-                                  type="button"
-                                  className="button button--ghost button--small"
-                                  onClick={() => setFilesDraft(new Set())}
-                                  disabled={applyingFiles}
-                                >
-                                  Select none
-                                </button>
-                                <span className="torrent-file-selection">
-                                  {formatBytes(selectedSize(selectedDetails.files, filesDraft))}{' '}
-                                  selected
-                                </span>
-                                <span className="torrent-file-toolbar-spacer" />
+                        <div id="torrent-live-files">
+                          <TorrentFileTree
+                          files={selectedDetails.files}
+                          priorities={filesOpen ? filesDraft : persistedPriorities}
+                          editable={filesOpen}
+                          showProgress
+                          onSetPriority={updateLiveDraft}
+                          query={fileQuery}
+                          onQueryChange={setFileQuery}
+                          sortKey={fileSortKey}
+                          sortDirection={fileSortDirection}
+                          onSortKeyChange={setFileSortKey}
+                          onToggleSortDirection={toggleFileSortDirection}
+                          expanded={expandedFolders}
+                          onToggleFolder={toggleFolder}
+                          onExpandAll={expandAllFolders}
+                          onCollapseAll={collapseAllFolders}
+                          onBulkPriority={
+                            filesEditable
+                              ? (priority) =>
+                                  updateLiveDraft(
+                                    selectedDetails.files.map((file) => file.index),
+                                    priority,
+                                  )
+                              : undefined
+                          }
+                          actions={
+                            filesEditable ? (
+                              filesOpen ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="button button--secondary button--small"
+                                    onClick={cancelFilesEdit}
+                                    disabled={applyingFiles}
+                                  >
+                                    Cancel
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="button button--primary button--small"
+                                    onClick={() => void applyLiveFiles()}
+                                    disabled={
+                                      applyingFiles || !filesDirty || !filesDraftHasSelection
+                                    }
+                                  >
+                                    {applyingFiles ? 'Applying…' : 'Apply priorities'}
+                                  </button>
+                                </>
+                              ) : (
                                 <button
                                   type="button"
                                   className="button button--secondary button--small"
-                                  onClick={cancelFilesEdit}
-                                  disabled={applyingFiles}
+                                  onClick={toggleFilesEdit}
+                                  aria-expanded={filesOpen}
+                                  aria-controls="torrent-live-files"
                                 >
-                                  Cancel
+                                  <Icon name="file" size={14} /> Edit files
                                 </button>
-                                <button
-                                  type="button"
-                                  className="button button--primary button--small"
-                                  onClick={() => void applyLiveFiles()}
-                                  disabled={applyingFiles || filesDraft.size === 0 || !filesDirty}
-                                >
-                                  {applyingFiles ? 'Applying…' : 'Apply files'}
-                                </button>
-                              </>
-                            ) : (
-                              <button
-                                type="button"
-                                className="button button--secondary button--small"
-                                onClick={toggleFilesEdit}
-                                aria-expanded={filesOpen}
-                                aria-controls="torrent-live-files"
-                              >
-                                <Icon name="file" size={14} /> Edit files
-                              </button>
-                            )}
-                          </div>
-                        ) : null}
-                        <div id="torrent-live-files">
-                          <LiveFileList
-                            files={selectedDetails.files}
-                            selected={filesOpen ? filesDraft : persistedFileSelection}
-                            editable={filesOpen}
-                            onToggle={(index, value) => {
-                              const next = new Set(filesDraft)
-                              if (value) next.add(index)
-                              else next.delete(index)
-                              setFilesDraft(next)
-                              setFilesError(null)
-                              setFilesFeedback(null)
-                            }}
-                          />
+                              )
+                            ) : undefined
+                          }
+                        />
                         </div>
                         {filesOpen ? (
                           <p className="torrent-file-hint">
-                            Deselecting a file stops new pieces from being fetched but keeps data
-                            already on disk.{' '}
+                            Skipped files stop downloading but keep data already on disk. High
+                            priority files are fetched first.{' '}
                             {selected.status === 'seeding'
-                              ? 'Deselected files also stop uploading. '
+                              ? 'While seeding, skipped files also stop uploading. '
                               : ''}
-                            Files that share pieces with selected files may still receive data.
+                            Files that share pieces with active files may still receive some data.
                           </p>
                         ) : null}
-                        {filesOpen && filesDraft.size === 0 ? (
+                        {filesOpen && !filesDraftHasSelection ? (
                           <p className="inline-error" role="alert">
-                            Select at least one file.
+                            Select at least one file to download.
                           </p>
                         ) : null}
                         {filesError ? (
@@ -1822,6 +1837,41 @@ export function TorrentsPage({
                             {filesFeedback}
                           </p>
                         ) : null}
+                      </div>
+                    ) : null}
+                    {detailTab === 'speed' ? (
+                      <div className="torrent-speed-panel">
+                        <SpeedGraph
+                          samples={getTorrentSpeedHistory(selected.id)}
+                          height={220}
+                          label={`${selected.title} speed over the last three minutes`}
+                        />
+                        <div className="torrent-stat-grid torrent-speed-stats">
+                          <div>
+                            <span>Downloaded</span>
+                            <strong>{formatBytes(selected.progress.downloadedBytes ?? 0)}</strong>
+                          </div>
+                          <div>
+                            <span>Uploaded</span>
+                            <strong>{formatBytes(selectedDetails.uploadedBytes ?? 0)}</strong>
+                          </div>
+                          <div>
+                            <span>Ratio</span>
+                            <strong>
+                              {selectedDetails.ratio !== null
+                                ? selectedDetails.ratio.toFixed(2)
+                                : '—'}
+                            </strong>
+                          </div>
+                          <div>
+                            <span>ETA</span>
+                            <strong>
+                              {selected.progress.etaSeconds !== null
+                                ? formatEta(selected.progress.etaSeconds)
+                                : '—'}
+                            </strong>
+                          </div>
+                        </div>
                       </div>
                     ) : null}
                     {detailTab === 'peers' ? (

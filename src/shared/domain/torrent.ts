@@ -1,6 +1,23 @@
 export type TorrentHashVersion = 1 | 2
 export type TorrentSourceKind = 'file' | 'infohash' | 'magnet'
 
+/** File download priority, mapped to libtorrent's 0-7 file priorities. */
+export const TORRENT_FILE_PRIORITY = {
+  skip: 0,
+  low: 1,
+  normal: 4,
+  high: 7,
+} as const
+
+export type TorrentFilePriority = (typeof TORRENT_FILE_PRIORITY)[keyof typeof TORRENT_FILE_PRIORITY]
+
+export const TORRENT_FILE_PRIORITY_VALUES: readonly TorrentFilePriority[] = [
+  TORRENT_FILE_PRIORITY.skip,
+  TORRENT_FILE_PRIORITY.low,
+  TORRENT_FILE_PRIORITY.normal,
+  TORRENT_FILE_PRIORITY.high,
+]
+
 export interface TorrentFileEntry {
   index: number
   /** Normalized path using forward slashes. */
@@ -8,6 +25,8 @@ export interface TorrentFileEntry {
   name: string
   sizeBytes: number
   selected: boolean
+  /** Legacy records persisted before 0.8 may omit this field. */
+  priority: TorrentFilePriority
   executable: boolean
   downloadedBytes: number | null
 }
@@ -85,7 +104,10 @@ export interface TorrentResolvedSelection {
   title: string
   isPrivate: boolean
   fileCount: number
+  /** Selected (non-skipped) file indices. Derived from filePriorities. */
   fileIndices: number[]
+  /** Index-aligned libtorrent file priorities. */
+  filePriorities: TorrentFilePriority[]
   downloadLimitBytesPerSecond: number | null
   uploadLimitBytesPerSecond: number | null
   maxConnections: number | null
@@ -94,7 +116,8 @@ export interface TorrentResolvedSelection {
 
 export interface TorrentSetupUpdate {
   destination: string
-  fileIndices: number[]
+  /** Index-aligned priorities for every file in the torrent. */
+  filePriorities: TorrentFilePriority[]
   downloadLimitBytesPerSecond: number | null
   uploadLimitBytesPerSecond: number | null
   maxConnections: number | null
