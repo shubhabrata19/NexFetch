@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import type { ReactNode } from 'react'
 import type { TorrentFileEntry, TorrentFilePriority } from '@shared/domain/torrent'
 import { TORRENT_FILE_PRIORITY } from '@shared/domain/torrent'
+import { Icon } from '../../components/Icon'
 import { formatBytes } from '../../lib/format'
 import {
   buildFileTree,
@@ -24,10 +25,6 @@ export const FILE_PRIORITY_OPTIONS: ReadonlyArray<{
   { value: TORRENT_FILE_PRIORITY.high, label: 'High' },
 ]
 
-function priorityLabel(priority: TorrentFilePriority): string {
-  return FILE_PRIORITY_OPTIONS.find((option) => option.value === priority)?.label ?? 'Normal'
-}
-
 function isPriority(value: number): value is TorrentFilePriority {
   return (
     value === TORRENT_FILE_PRIORITY.skip ||
@@ -37,22 +34,34 @@ function isPriority(value: number): value is TorrentFilePriority {
   )
 }
 
+function priorityClass(priority: TorrentFilePriority | null): string {
+  if (priority === null) return 'priority-select--mixed'
+  if (priority === TORRENT_FILE_PRIORITY.skip) return 'priority-select--skip'
+  if (priority === TORRENT_FILE_PRIORITY.low) return 'priority-select--low'
+  if (priority === TORRENT_FILE_PRIORITY.high) return 'priority-select--high'
+  return 'priority-select--normal'
+}
+
 function PrioritySelect({
   value,
   mixed,
+  disabled,
   label,
   onChange,
 }: {
   value: TorrentFilePriority | null
   mixed: boolean
+  disabled: boolean
   label: string
   onChange: (priority: TorrentFilePriority) => void
 }) {
   return (
     <select
-      className="select priority-select"
+      className={`select priority-select ${priorityClass(mixed ? null : value)}`}
       value={mixed ? 'mixed' : String(value ?? TORRENT_FILE_PRIORITY.normal)}
       aria-label={label}
+      title={disabled ? 'Priorities are read-only for finished torrents' : undefined}
+      disabled={disabled}
       onChange={(event) => {
         const priority = Number(event.target.value)
         if (isPriority(priority)) onChange(priority)
@@ -69,25 +78,6 @@ function PrioritySelect({
         </option>
       ))}
     </select>
-  )
-}
-
-function PriorityChip({
-  priority,
-  mixed,
-}: {
-  priority: TorrentFilePriority | null
-  mixed: boolean
-}) {
-  if (mixed || priority === null) {
-    return <span className="priority-chip priority-chip--mixed">Mixed</span>
-  }
-  return (
-    <span
-      className={`priority-chip priority-chip--${priority === 0 ? 'skip' : priority === 1 ? 'low' : priority === 4 ? 'normal' : 'high'}`}
-    >
-      {priorityLabel(priority)}
-    </span>
   )
 }
 
@@ -151,7 +141,7 @@ function TreeRow({
             aria-expanded={open}
             aria-label={`${open ? 'Collapse' : 'Expand'} ${folder.name}`}
           >
-            <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+            <Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} />
           </button>
         ) : (
           <span className="torrent-file-disclosure torrent-file-disclosure--spacer" aria-hidden="true" />
@@ -170,16 +160,13 @@ function TreeRow({
         {folder?.hasExecutable ? <span className="badge badge--warning">Executable</span> : null}
       </span>
       <span className="torrent-file-size">{sizeLabel}</span>
-      {editable ? (
-        <PrioritySelect
-          value={priority}
-          mixed={mixed}
-          label={`Priority for ${node.path}`}
-          onChange={(next) => onSetPriority(descendantFileIndices(node), next)}
-        />
-      ) : (
-        <PriorityChip priority={priority} mixed={mixed} />
-      )}
+      <PrioritySelect
+        value={priority}
+        mixed={mixed}
+        disabled={!editable}
+        label={`Priority for ${node.path}`}
+        onChange={(next) => onSetPriority(descendantFileIndices(node), next)}
+      />
       {showProgress ? (
         <span className="torrent-file-progress">
           <span className="progress-track progress-track--compact">
@@ -207,8 +194,8 @@ export interface TorrentFileTreeProps {
   onToggleFolder: (key: string) => void
   onExpandAll: () => void
   onCollapseAll: () => void
-  onBulkPriority?: (priority: TorrentFilePriority) => void
-  actions?: ReactNode
+  /** Optional banner rendered between the toolbar and the file list. */
+  listBanner?: ReactNode
   emptyMessage?: string
 }
 
@@ -228,8 +215,7 @@ export function TorrentFileTree({
   onToggleFolder,
   onExpandAll,
   onCollapseAll,
-  onBulkPriority,
-  actions,
+  listBanner,
   emptyMessage = 'No files match the search.',
 }: TorrentFileTreeProps) {
   const tree = useMemo(() => buildFileTree(files, priorities), [files, priorities])
@@ -248,69 +234,75 @@ export function TorrentFileTree({
   return (
     <div className="torrent-file-tree">
       <div className="file-tree-toolbar">
-        <input
-          className="text-input file-tree-search"
-          type="search"
-          placeholder="Search files"
-          aria-label="Search torrent files"
-          value={query}
-          onChange={(event) => onQueryChange(event.target.value)}
-        />
-        <select
-          className="select file-tree-sort"
-          value={sortKey}
-          aria-label="Sort files"
-          onChange={(event) => onSortKeyChange(event.target.value as TorrentFileSortKey)}
-        >
-          <option value="name">Name</option>
-          <option value="size">Size</option>
-          <option value="priority">Priority</option>
-          <option value="progress">Progress</option>
-        </select>
-        <button
-          type="button"
-          className="button button--ghost button--small"
-          onClick={onToggleSortDirection}
-          aria-label={`Sort ${sortDirection === 'asc' ? 'ascending' : 'descending'}`}
-        >
-          {sortDirection === 'asc' ? 'Asc' : 'Desc'}
-        </button>
-        <button type="button" className="button button--ghost button--small" onClick={onExpandAll}>
-          Expand all
-        </button>
-        <button type="button" className="button button--ghost button--small" onClick={onCollapseAll}>
-          Collapse all
-        </button>
-        {onBulkPriority && editable ? (
+        <label className="file-tree-search-field">
+          <Icon name="search" size={14} />
+          <input
+            className="text-input"
+            type="search"
+            placeholder="Search files"
+            aria-label="Search torrent files"
+            value={query}
+            onChange={(event) => onQueryChange(event.target.value)}
+          />
+        </label>
+        <div className="file-tree-toolbar-group">
           <select
-            className="select file-tree-bulk"
-            value=""
-            aria-label="Set all file priorities"
-            onChange={(event) => {
-              const priority = Number(event.target.value)
-              if (isPriority(priority)) onBulkPriority(priority)
-            }}
+            className="select file-tree-sort"
+            value={sortKey}
+            aria-label="Sort files"
+            onChange={(event) => onSortKeyChange(event.target.value as TorrentFileSortKey)}
           >
-            <option value="">Set all…</option>
-            {FILE_PRIORITY_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
+            <option value="name">Name</option>
+            <option value="size">Size</option>
+            <option value="priority">Priority</option>
+            <option value="progress">Progress</option>
           </select>
-        ) : null}
+          <button
+            type="button"
+            className="file-tree-icon-button"
+            onClick={onToggleSortDirection}
+            title={`Sort ${sortDirection === 'asc' ? 'descending' : 'ascending'}`}
+            aria-label={`Sort ${sortDirection === 'asc' ? 'descending' : 'ascending'}`}
+          >
+            <Icon name={sortDirection === 'asc' ? 'arrow-up' : 'arrow-down'} size={14} />
+          </button>
+        </div>
+        <div className="file-tree-toolbar-group">
+          <button
+            type="button"
+            className="file-tree-icon-button"
+            onClick={onExpandAll}
+            title="Expand all folders"
+            aria-label="Expand all folders"
+          >
+            <Icon name="chevrons-down" size={14} />
+          </button>
+          <button
+            type="button"
+            className="file-tree-icon-button"
+            onClick={onCollapseAll}
+            title="Collapse all folders"
+            aria-label="Collapse all folders"
+          >
+            <Icon name="chevrons-up" size={14} />
+          </button>
+        </div>
+        <span className="file-tree-toolbar-spacer" />
         <span className="file-tree-count">
           {visibleCount === files.length
             ? `${files.length} ${files.length === 1 ? 'file' : 'files'}`
             : `${visibleCount} of ${files.length} files`}
         </span>
-        <span className="file-tree-toolbar-spacer" />
-        {actions}
       </div>
+      {listBanner}
       {rows.length === 0 ? (
         <p className="torrent-empty-tab">{emptyMessage}</p>
       ) : (
-        <div className="torrent-file-list torrent-file-tree-list" role="tree" aria-label="Torrent files">
+        <div
+          className="torrent-file-list torrent-file-tree-list"
+          role="tree"
+          aria-label="Torrent files"
+        >
           {rows.map(({ node, depth }) => (
             <TreeRow
               key={node.key}

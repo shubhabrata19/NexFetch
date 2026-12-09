@@ -17,6 +17,13 @@ export type IconName =
   | 'check'
   | 'logo'
   | 'spark'
+  | 'search'
+  | 'chevron-right'
+  | 'chevron-down'
+  | 'chevrons-down'
+  | 'chevrons-up'
+  | 'arrow-up'
+  | 'arrow-down'
 
 interface IconProps {
   name: IconName
@@ -182,6 +189,53 @@ export function Icon({ name, size = 18, className }: IconProps) {
         <svg {...common}>
           <path d="m12 3 1.4 4.6L18 9l-4.6 1.4L12 15l-1.4-4.6L6 9l4.6-1.4z" />
           <path d="m5 16 .7 2.3L8 19l-2.3.7L5 22l-.7-2.3L2 19l2.3-.7z" />
+        </svg>
+      )
+    case 'search':
+      return (
+        <svg {...common}>
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-4-4" />
+        </svg>
+      )
+    case 'chevron-right':
+      return (
+        <svg {...common}>
+          <path d="m9 6 6 6-6 6" />
+        </svg>
+      )
+    case 'chevron-down':
+      return (
+        <svg {...common}>
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      )
+    case 'chevrons-down':
+      return (
+        <svg {...common}>
+          <path d="m5 5 7 7 7-7" />
+          <path d="m5 12 7 7 7-7" />
+        </svg>
+      )
+    case 'chevrons-up':
+      return (
+        <svg {...common}>
+          <path d="m5 19 7-7 7 7" />
+          <path d="m5 12 7-7 7 7" />
+        </svg>
+      )
+    case 'arrow-up':
+      return (
+        <svg {...common}>
+          <path d="M12 19V5" />
+          <path d="m6 11 6-6 6 6" />
+        </svg>
+      )
+    case 'arrow-down':
+      return (
+        <svg {...common}>
+          <path d="M12 5v14" />
+          <path d="m18 13-6 6-6-6" />
         </svg>
       )
   }

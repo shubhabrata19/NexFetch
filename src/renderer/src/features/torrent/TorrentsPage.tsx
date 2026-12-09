@@ -30,7 +30,6 @@ import {
   buildFileTree,
   collectFolderKeys,
   effectiveFilePriority,
-  prioritiesMatch,
   selectedBytesForPriorities,
 } from './file-tree'
 import type { SortDirection, TorrentFileSortKey } from './file-tree'
@@ -714,11 +713,10 @@ export function TorrentsPage({
     unit: 'MB',
   })
   const [liveMaxConnections, setLiveMaxConnections] = useState('')
-  const [filesOpen, setFilesOpen] = useState(false)
   const [applyingFiles, setApplyingFiles] = useState(false)
   const [filesFeedback, setFilesFeedback] = useState<string | null>(null)
   const [filesError, setFilesError] = useState<string | null>(null)
-  const [filesDraft, setFilesDraft] = useState<Map<number, TorrentFilePriority>>(new Map())
+  const [filesDraft, setFilesDraft] = useState<Map<number, TorrentFilePriority> | null>(null)
   const [fileQuery, setFileQuery] = useState('')
   const [fileSortKey, setFileSortKey] = useState<TorrentFileSortKey>('name')
   const [fileSortDirection, setFileSortDirection] = useState<SortDirection>('asc')
@@ -800,15 +798,11 @@ export function TorrentsPage({
     setLiveMaxConnections(peerLimitDraft(details?.maxConnections))
   }, [])
 
-  const syncLiveFiles = useCallback((details: TorrentJobDetails | null): void => {
-    setFilesDraft(priorityMapFor(details?.files ?? []))
-  }, [])
-
   useEffect(() => {
     setLimitsOpen(false)
     setLimitsFeedback(null)
     setLimitsError(null)
-    setFilesOpen(false)
+    setFilesDraft(null)
     setFilesFeedback(null)
     setFilesError(null)
     setFileQuery('')
@@ -1000,13 +994,22 @@ export function TorrentsPage({
     () => priorityMapFor(selectedDetails?.files ?? []),
     [selectedDetails],
   )
-  const filesDirty = filesOpen && !prioritiesMatch(persistedPriorities, filesDraft)
+  const effectiveFilePriorities = filesDraft ?? persistedPriorities
+  const changedFileCount = useMemo(() => {
+    if (!selectedDetails || !filesDraft) return 0
+    return selectedDetails.files.reduce((count, file) => {
+      const saved = persistedPriorities.get(file.index) ?? filePriority(file)
+      const draft = filesDraft.get(file.index) ?? saved
+      return draft === saved ? count : count + 1
+    }, 0)
+  }, [selectedDetails, filesDraft, persistedPriorities])
+  const filesDirty = filesDraft !== null && changedFileCount > 0
   const filesDraftHasSelection = selectedDetails
-    ? hasSelectedPriority(selectedDetails.files, filesDraft)
+    ? hasSelectedPriority(selectedDetails.files, effectiveFilePriorities)
     : false
 
   useEffect(() => {
-    if (!filesEditable) setFilesOpen(false)
+    if (!filesEditable) setFilesDraft(null)
   }, [filesEditable])
 
   const toggleFolder = useCallback((key: string): void => {
@@ -1033,14 +1036,14 @@ export function TorrentsPage({
   const updateLiveDraft = useCallback(
     (indices: number[], priority: TorrentFilePriority): void => {
       setFilesDraft((current) => {
-        const next = new Map(current)
+        const next = new Map(current ?? persistedPriorities)
         for (const index of indices) next.set(index, priority)
         return next
       })
       setFilesError(null)
       setFilesFeedback(null)
     },
-    [],
+    [persistedPriorities],
   )
 
   const updateSetupDraft = useCallback(
@@ -1056,26 +1059,14 @@ export function TorrentsPage({
     [],
   )
 
-  const toggleFilesEdit = (): void => {
-    if (filesOpen) {
-      setFilesOpen(false)
-      return
-    }
-    syncLiveFiles(selectedDetails)
-    setFilesError(null)
-    setFilesFeedback(null)
-    setFilesOpen(true)
-  }
-
-  const cancelFilesEdit = (): void => {
-    syncLiveFiles(selectedDetails)
-    setFilesOpen(false)
+  const discardLiveChanges = (): void => {
+    setFilesDraft(null)
     setFilesError(null)
     setFilesFeedback(null)
   }
 
   const applyLiveFiles = async (): Promise<void> => {
-    if (!selected || !selectedDetails || !filesOpen) return
+    if (!selected || !selectedDetails || !filesDraft || !filesDirty) return
     const priorities = selectedDetails.files.map(
       (file) => filesDraft.get(file.index) ?? filePriority(file),
     )
@@ -1089,7 +1080,7 @@ export function TorrentsPage({
     try {
       const job = await onSetTorrentFilePriorities(selected.id, priorities)
       if (job) {
-        setFilesOpen(false)
+        setFilesDraft(null)
         setFilesFeedback('File priorities updated.')
       } else {
         setFilesError('The file priorities could not be updated.')
@@ -1363,12 +1354,6 @@ export function TorrentsPage({
                       onToggleFolder={toggleFolder}
                       onExpandAll={expandAllFolders}
                       onCollapseAll={collapseAllFolders}
-                      onBulkPriority={(priority) =>
-                        updateSetupDraft(
-                          selectedDetails.files.map((file) => file.index),
-                          priority,
-                        )
-                      }
                     />
                   </section>
 
@@ -1750,83 +1735,79 @@ export function TorrentsPage({
                       <div className="torrent-files-panel">
                         <div id="torrent-live-files">
                           <TorrentFileTree
-                          files={selectedDetails.files}
-                          priorities={filesOpen ? filesDraft : persistedPriorities}
-                          editable={filesOpen}
-                          showProgress
-                          onSetPriority={updateLiveDraft}
-                          query={fileQuery}
-                          onQueryChange={setFileQuery}
-                          sortKey={fileSortKey}
-                          sortDirection={fileSortDirection}
-                          onSortKeyChange={setFileSortKey}
-                          onToggleSortDirection={toggleFileSortDirection}
-                          expanded={expandedFolders}
-                          onToggleFolder={toggleFolder}
-                          onExpandAll={expandAllFolders}
-                          onCollapseAll={collapseAllFolders}
-                          onBulkPriority={
-                            filesEditable
-                              ? (priority) =>
-                                  updateLiveDraft(
-                                    selectedDetails.files.map((file) => file.index),
-                                    priority,
-                                  )
-                              : undefined
-                          }
-                          actions={
-                            filesEditable ? (
-                              filesOpen ? (
+                            files={selectedDetails.files}
+                            priorities={effectiveFilePriorities}
+                            editable={filesEditable}
+                            showProgress
+                            onSetPriority={updateLiveDraft}
+                            query={fileQuery}
+                            onQueryChange={setFileQuery}
+                            sortKey={fileSortKey}
+                            sortDirection={fileSortDirection}
+                            onSortKeyChange={setFileSortKey}
+                            onToggleSortDirection={toggleFileSortDirection}
+                            expanded={expandedFolders}
+                            onToggleFolder={toggleFolder}
+                            onExpandAll={expandAllFolders}
+                            onCollapseAll={collapseAllFolders}
+                            listBanner={
+                              filesDirty ? (
                                 <>
-                                  <button
-                                    type="button"
-                                    className="button button--secondary button--small"
-                                    onClick={cancelFilesEdit}
-                                    disabled={applyingFiles}
-                                  >
-                                    Cancel
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="button button--primary button--small"
-                                    onClick={() => void applyLiveFiles()}
-                                    disabled={
-                                      applyingFiles || !filesDirty || !filesDraftHasSelection
-                                    }
-                                  >
-                                    {applyingFiles ? 'Applying…' : 'Apply priorities'}
-                                  </button>
+                                  <div className="torrent-file-apply-bar">
+                                    <span className="torrent-file-apply-summary">
+                                      {changedFileCount}{' '}
+                                      {changedFileCount === 1 ? 'file' : 'files'} changed ·{' '}
+                                      {formatBytes(
+                                        selectedSize(
+                                          selectedDetails.files,
+                                          effectiveFilePriorities,
+                                        ),
+                                      )}{' '}
+                                      selected
+                                    </span>
+                                    <span className="file-tree-toolbar-spacer" />
+                                    <button
+                                      type="button"
+                                      className="button button--ghost button--small"
+                                      onClick={discardLiveChanges}
+                                      disabled={applyingFiles}
+                                    >
+                                      Discard changes
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="button button--primary button--small"
+                                      onClick={() => void applyLiveFiles()}
+                                      disabled={applyingFiles || !filesDraftHasSelection}
+                                    >
+                                      {applyingFiles ? 'Applying…' : 'Apply priorities'}
+                                    </button>
+                                  </div>
+                                  {!filesDraftHasSelection ? (
+                                    <p className="inline-error" role="alert">
+                                      Select at least one file to download.
+                                    </p>
+                                  ) : null}
                                 </>
-                              ) : (
-                                <button
-                                  type="button"
-                                  className="button button--secondary button--small"
-                                  onClick={toggleFilesEdit}
-                                  aria-expanded={filesOpen}
-                                  aria-controls="torrent-live-files"
-                                >
-                                  <Icon name="file" size={14} /> Edit files
-                                </button>
-                              )
-                            ) : undefined
-                          }
-                        />
+                              ) : undefined
+                            }
+                          />
                         </div>
-                        {filesOpen ? (
+                        {filesEditable ? (
                           <p className="torrent-file-hint">
                             Skipped files stop downloading but keep data already on disk. High
                             priority files are fetched first.{' '}
                             {selected.status === 'seeding'
                               ? 'While seeding, skipped files also stop uploading. '
                               : ''}
-                            Files that share pieces with active files may still receive some data.
+                            Priorities change when you press Apply.
                           </p>
-                        ) : null}
-                        {filesOpen && !filesDraftHasSelection ? (
-                          <p className="inline-error" role="alert">
-                            Select at least one file to download.
+                        ) : (
+                          <p className="torrent-file-hint">
+                            Priorities can be changed while the torrent is queued, downloading,
+                            verifying, paused, or seeding.
                           </p>
-                        ) : null}
+                        )}
                         {filesError ? (
                           <p className="inline-error" role="alert">
                             {filesError}
