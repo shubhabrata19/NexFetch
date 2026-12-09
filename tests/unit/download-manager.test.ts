@@ -407,6 +407,7 @@ describe('download manager', () => {
     expect(retried.attempt).toBe(2)
 
     await waitFor(() => fixture.manager.getJob(job.id)?.status === 'completed')
+    await waitFor(() => fixture.jobEvents.includes(`${job.id}:completed`))
     const completed = fixture.manager.getJob(job.id)
     expect(existsSync(completed?.output?.files[0]?.path ?? '')).toBe(true)
     await fixture.manager.removeJob(job.id)
@@ -430,6 +431,7 @@ describe('download manager', () => {
     const resumed = await fixture.manager.resumeJob(job.id)
     expect(['queued', 'resolving', 'downloading']).toContain(resumed.status)
     await waitFor(() => fixture.manager.getJob(job.id)?.status === 'completed')
+    await waitFor(() => fixture.jobEvents.includes(`${job.id}:completed`))
     await fixture.manager.shutdown()
   })
 
@@ -720,6 +722,7 @@ describe('download manager', () => {
       destination: fixture.destination,
     })
     await waitFor(() => fixture.manager.getJob(job.id)?.status === 'completed')
+    await waitFor(() => fixture.jobEvents.includes(`${job.id}:completed`))
 
     const outputPath = join(fixture.destination, 'fake-output.mp4')
     expect(existsSync(outputPath)).toBe(true)
@@ -747,6 +750,7 @@ describe('download manager', () => {
       destination: fixture.destination,
     })
     await waitFor(() => fixture.manager.getJob(job.id)?.status === 'completed')
+    await waitFor(() => fixture.jobEvents.includes(`${job.id}:completed`))
 
     const persisted = fixture.jobs.get(job.id)
     expect(persisted).not.toBeNull()
