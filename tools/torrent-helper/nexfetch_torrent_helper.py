@@ -412,13 +412,25 @@ def safe_metadata_path(path: str) -> str:
     return str(target)
 
 
-def torrent_hash_info(ti: Any) -> Tuple[str, int]:
-    hashes = ti.info_hashes()
+def hashes_info(hashes: Any) -> Tuple[str, int]:
     if hashes.has_v1():
         return hashes.v1.to_string().hex(), 1
     if hashes.has_v2():
         return hashes.v2.to_string().hex(), 2
     raise HelperError("TORRENT_INVALID", "The torrent has no usable info hash.")
+
+
+def torrent_hash_info(ti: Any) -> Tuple[str, int]:
+    return hashes_info(ti.info_hashes())
+
+
+def handle_hash_info(handle: Any) -> Tuple[str, int]:
+    """Uses info_hash_t so hybrid/v2 handles report the same hash we register.
+
+    torrent_handle.info_hash() returns a truncated v2 hash for hybrid and
+    v2-only torrents, while previews and add() use the full v1/v2 hash.
+    """
+    return hashes_info(handle.info_hashes())
 
 
 def safe_torrent_info(path: str) -> Any:
@@ -1025,7 +1037,7 @@ class Session:
             emit_event(
                 "torrent.completed",
                 {
-                    "id": runtime.handle.info_hash().to_string().hex(),
+                    "id": handle_hash_info(runtime.handle)[0],
                     "seeding": False,
                     "stopped": True,
                     "status": self.torrent_payload(runtime),
@@ -1038,7 +1050,7 @@ class Session:
             runtime = self._get_runtime(params)
             delete_files = as_bool(params.get("deleteFiles"), False)
             handle = runtime.handle
-            info_hash = handle.info_hash().to_string().hex()
+            info_hash = handle_hash_info(handle)[0]
             try:
                 self.session.remove_torrent(handle, lt.session.delete_files if delete_files else 0)
             except Exception:
@@ -1157,7 +1169,7 @@ class Session:
                     self.nat_status = "unavailable"
                 elif name == "torrent_error_alert":
                     try:
-                        info_hash = alert.handle.info_hash().to_string().hex()
+                        info_hash = handle_hash_info(alert.handle)[0]
                         runtime = self.torrents.get(info_hash)
                         if runtime:
                             emit_event(
@@ -1291,7 +1303,7 @@ class Session:
             ti = handle.get_torrent_info()
         except Exception:
             pass
-        info_hash = handle.info_hash().to_string().hex()
+        info_hash, hash_version = handle_hash_info(handle)
         state = state_name(st.state)
         if bool(getattr(st, "paused", False)) and state not in {"completed", "seeding"}:
             state = "paused"
@@ -1397,7 +1409,7 @@ class Session:
             "peersAvailable": peers_available if peers_available >= 0 else None,
             "isPrivate": bool(ti.priv()) if ti is not None else bool(runtime.options.get("isPrivate")),
             "infoHash": info_hash,
-            "hashVersion": runtime_hash_version(handle),
+            "hashVersion": hash_version,
             "files": files,
             "trackers": tracker_status(handle) or runtime.trackers,
             "peers": peer_entries(handle) if include_peers else [],
@@ -1469,18 +1481,6 @@ class Session:
             shutil.rmtree(resolved, ignore_errors=True)
         except Exception:
             pass
-
-
-def runtime_hash_version(handle: Any) -> int:
-    try:
-        hashes = handle.info_hashes()
-        if hashes.has_v1():
-            return 1
-        if hashes.has_v2():
-            return 2
-    except Exception:
-        pass
-    return 1
 
 
 def handle_request(session: Session, request: Dict[str, Any]) -> None:
