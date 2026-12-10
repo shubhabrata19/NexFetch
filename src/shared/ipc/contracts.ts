@@ -21,6 +21,8 @@ export interface AppInfo {
 
 export type Theme = 'system' | 'light' | 'dark'
 
+export type LightSkin = 'prism' | 'ember' | 'aurora' | 'velvet'
+
 export type TorrentConnectionProfile = 'balanced' | 'high' | 'maximum'
 
 /** Keep these values aligned with tools/torrent-helper/nexfetch_torrent_helper.py. */
@@ -41,6 +43,7 @@ export interface Settings {
   torrentSeedAfterComplete: boolean
   resumeIncompleteDownloads: boolean
   theme: Theme
+  lightSkin: LightSkin
 }
 
 export type SettingsPatch = Partial<Settings>

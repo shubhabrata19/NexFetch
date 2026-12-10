@@ -7,10 +7,10 @@ import type {
   EngineInfo,
   Settings,
   SettingsPatch,
-  Theme,
   TorrentSetupUpdateRequest,
 } from '@shared/ipc/contracts'
 import type { TorrentFilePriority } from '@shared/domain/torrent'
+import { resolveLightSkin, resolveTheme } from '@shared/theme'
 import brandIcon from './assets/nexfetch-icon.png'
 import { ErrorPanel } from './components/ErrorPanel'
 import { RemoveDownloadDialog } from './components/RemoveDownloadDialog'
@@ -24,15 +24,6 @@ import type { SourceTab } from './features/downloads/DownloadsPage'
 import { HistoryPage } from './features/history/HistoryPage'
 import { SettingsPage } from './features/settings/SettingsPage'
 import { TorrentsPage } from './features/torrent/TorrentsPage'
-
-function resolveTheme(theme: Theme): 'light' | 'dark' {
-  if (theme !== 'system') return theme
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-}
-
-function applyTheme(theme: Theme): void {
-  document.documentElement.dataset.theme = resolveTheme(theme)
-}
 
 interface RemovalRequest {
   jobId: string
@@ -59,7 +50,9 @@ export default function App() {
   const [lastTorrentLookupId, setLastTorrentLookupId] = useState<string | null>(null)
   const [info, setInfo] = useState<AppInfo | null>(null)
   const [settings, setSettings] = useState<Settings | null>(null)
-  const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>(() => resolveTheme('system'))
+  const [resolvedTheme, setResolvedTheme] = useState<'light' | 'dark'>(() =>
+    resolveTheme('system', window.matchMedia('(prefers-color-scheme: dark)').matches),
+  )
   const [dependencies, setDependencies] = useState<DependencyStatus | null>(null)
   const [engines, setEngines] = useState<EngineInfo[]>([])
   const [jobs, setJobs] = useState<DownloadJob[]>([])
@@ -195,20 +188,22 @@ export default function App() {
   }, [jobs, lastTorrentLookupId, showToast])
 
   const theme = settings?.theme
+  const lightSkin = resolveLightSkin(settings?.lightSkin)
   useEffect(() => {
     if (!theme) return
-    applyTheme(theme)
-    setResolvedTheme(resolveTheme(theme))
+    const query = window.matchMedia('(prefers-color-scheme: dark)')
+    const apply = (): void => {
+      const resolved = resolveTheme(theme, query.matches)
+      document.documentElement.dataset.theme = resolved
+      document.documentElement.dataset.skin = lightSkin
+      setResolvedTheme(resolved)
+    }
+    apply()
     if (theme !== 'system') return
 
-    const query = window.matchMedia('(prefers-color-scheme: dark)')
-    const onChange = (): void => {
-      applyTheme('system')
-      setResolvedTheme(resolveTheme('system'))
-    }
-    query.addEventListener('change', onChange)
-    return () => query.removeEventListener('change', onChange)
-  }, [theme])
+    query.addEventListener('change', apply)
+    return () => query.removeEventListener('change', apply)
+  }, [theme, lightSkin])
 
   useEffect(() => {
     if (!toast) return
@@ -237,6 +232,13 @@ export default function App() {
         (source === 'youtube' || source === 'http' || source === 'torrent')
       ) {
         setDownloadSource(source)
+      }
+      if (nextView === 'settings' && source === 'appearance') {
+        window.setTimeout(() => {
+          document
+            .querySelector('.settings-card[aria-labelledby="settings-appearance-title"]')
+            ?.scrollIntoView({ block: 'center' })
+        }, 120)
       }
     }
     window.addEventListener('nexfetch:capture-view', handler)
@@ -641,6 +643,7 @@ export default function App() {
         jobs={jobs}
         engines={engines}
         resolvedTheme={resolvedTheme}
+        lightSkin={lightSkin}
         onNavigate={setView}
         onStopJob={cancelJob}
         onPauseJob={pauseJob}

@@ -3,7 +3,10 @@
  * Creates an isolated Electron user-data directory populated with realistic
  * synthetic jobs for README screenshots. Never touches the real profile.
  *
- * Usage: node scripts/seed-screenshot-profile.mjs <profile-directory>
+ * Usage: node scripts/seed-screenshot-profile.mjs <profile-directory> [options]
+ *   --theme dark|light   Theme stored in the seeded settings (default: dark)
+ *   --skin prism|ember|aurora|velvet  Light skin stored in the seeded settings
+ *   --paused-demo        Add a paused multi-file torrent for design review
  */
 
 import { randomUUID } from 'node:crypto'
@@ -13,9 +16,22 @@ import { DatabaseSync } from 'node:sqlite'
 
 const directory = process.argv[2]
 if (!directory) {
-  console.error('Usage: node scripts/seed-screenshot-profile.mjs <profile-directory>')
+  console.error(
+    'Usage: node scripts/seed-screenshot-profile.mjs <profile-directory> [--theme dark|light] [--skin prism|ember|aurora|velvet] [--paused-demo]',
+  )
   process.exit(1)
 }
+
+const options = process.argv.slice(3)
+const optionValue = (name, fallback) => {
+  const index = options.indexOf(name)
+  return index >= 0 && options[index + 1] ? options[index + 1] : fallback
+}
+const theme = optionValue('--theme', 'dark') === 'light' ? 'light' : 'dark'
+const skins = new Set(['prism', 'ember', 'aurora', 'velvet'])
+const requestedSkin = optionValue('--skin', 'prism')
+const lightSkin = skins.has(requestedSkin) ? requestedSkin : 'prism'
+const pausedDemo = options.includes('--paused-demo')
 
 mkdirSync(directory, { recursive: true })
 const databasePath = join(directory, 'nexfetch.sqlite')
@@ -87,7 +103,8 @@ const settings = {
   torrentNATMapping: true,
   torrentSeedAfterComplete: false,
   resumeIncompleteDownloads: true,
-  theme: 'dark',
+  theme,
+  lightSkin,
 }
 
 database
@@ -383,6 +400,188 @@ addJob({
   startedAt: iso(48),
   completedAt: iso(47),
 })
+
+if (pausedDemo) {
+  const panchayatHash = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678'
+  const panchayatDestination = String.raw`${downloads}\Panchayat (2020)`
+  const files = [
+    {
+      index: 0,
+      path: 'Panchayat (2020)/Season 1/Panchayat - S01E01 - Gram Panchayat Phulera 2160p SDR [hin].mkv',
+      name: 'Panchayat - S01E01 - Gram Panchayat Phulera 2160p SDR [hin].mkv',
+      sizeBytes: 2_469_606_195,
+      priority: 7,
+      downloadedBytes: 2_469_606_195,
+    },
+    {
+      index: 1,
+      path: 'Panchayat (2020)/Season 1/Panchayat - S01E02 - Bhootha Ped 2160p SDR [hin].mkv',
+      name: 'Panchayat - S01E02 - Bhootha Ped 2160p SDR [hin].mkv',
+      sizeBytes: 1_717_986_918,
+      priority: 7,
+      downloadedBytes: 1_489_000_000,
+    },
+    {
+      index: 2,
+      path: 'Panchayat (2020)/Season 1/Panchayat - S01E03 - Chakke Wali Kursi 2160p SDR [hin].mkv',
+      name: 'Panchayat - S01E03 - Chakke Wali Kursi 2160p SDR [hin].mkv',
+      sizeBytes: 1_610_612_736,
+      priority: 4,
+      downloadedBytes: 1_000_000,
+    },
+    {
+      index: 3,
+      path: 'Panchayat (2020)/Season 1/Panchayat - S01E04 - Hamara Neta Kaisa Ho 2160p SDR [hin].mkv',
+      name: 'Panchayat - S01E04 - Hamara Neta Kaisa Ho 2160p SDR [hin].mkv',
+      sizeBytes: 1_395_864_371,
+      priority: 4,
+      downloadedBytes: 0,
+    },
+    {
+      index: 4,
+      path: 'Panchayat (2020)/Season 1/Panchayat - S01E05 - Computer Nahi Monitor 2160p SDR [hin].mkv',
+      name: 'Panchayat - S01E05 - Computer Nahi Monitor 2160p SDR [hin].mkv',
+      sizeBytes: 1_825_361_101,
+      priority: 4,
+      downloadedBytes: 0,
+    },
+    {
+      index: 5,
+      path: 'Panchayat (2020)/Season 1/Panchayat - S01E06 - Aukaat 2160p SDR [hin].mkv',
+      name: 'Panchayat - S01E06 - Aukaat 2160p SDR [hin].mkv',
+      sizeBytes: 2_040_109_465,
+      priority: 1,
+      downloadedBytes: 0,
+    },
+    {
+      index: 6,
+      path: 'Panchayat (2020)/Season 1/Panchayat - S01E07 - Chupke Chupke 2160p SDR [hin].mkv',
+      name: 'Panchayat - S01E07 - Chupke Chupke 2160p SDR [hin].mkv',
+      sizeBytes: 2_254_857_830,
+      priority: 0,
+      downloadedBytes: null,
+    },
+    {
+      index: 7,
+      path: 'Panchayat (2020)/Season 1/Panchayat - S01E08 - Ghar Wapasi 2160p SDR [hin].mkv',
+      name: 'Panchayat - S01E08 - Ghar Wapasi 2160p SDR [hin].mkv',
+      sizeBytes: 2_147_483_648,
+      priority: 0,
+      downloadedBytes: null,
+    },
+    {
+      index: 8,
+      path: 'Panchayat (2020)/Extras/Behind the Scenes 2160p SDR [hin].mkv',
+      name: 'Behind the Scenes 2160p SDR [hin].mkv',
+      sizeBytes: 375_809_638,
+      priority: 0,
+      downloadedBytes: null,
+    },
+  ]
+  const totalBytes = files.reduce((sum, file) => sum + file.sizeBytes, 0)
+  const downloadedBytes = 3_959_606_195
+
+  addJob({
+    id: randomUUID(),
+    engineId: 'torrent',
+    source: {
+      kind: 'torrent',
+      infoHash: panchayatHash,
+      hashVersion: 1,
+      sourceKind: 'file',
+      displayName: 'Panchayat (2020) 2160p 4K SDR WEB-DL Hindi ESub ~ RemuxDoc',
+    },
+    title: 'Panchayat (2020) 2160p 4K SDR WEB-DL Hindi ESub ~ RemuxDoc',
+    status: 'paused',
+    progress: {
+      downloadedBytes,
+      totalBytes,
+      percent: 25,
+      bytesPerSecond: null,
+      etaSeconds: null,
+    },
+    destination: panchayatDestination,
+    output: null,
+    details: {
+      engineId: 'torrent',
+      infoHash: panchayatHash,
+      hashVersion: 1,
+      isPrivate: false,
+      files: files.map((file) => ({
+        ...file,
+        selected: file.priority > 0,
+        executable: false,
+      })),
+      trackers: [
+        {
+          url: 'https://tracker.example.com/announce',
+          tier: 0,
+          status: 'working',
+          message: null,
+          seeds: 18,
+          peers: 6,
+          nextAnnounceSeconds: 1_800,
+        },
+        {
+          url: 'udp://open.example.net:1337/announce',
+          tier: 1,
+          status: 'unknown',
+          message: null,
+          seeds: 5,
+          peers: 2,
+          nextAnnounceSeconds: 900,
+        },
+      ],
+      peers: [
+        {
+          address: '203.0.113.42:51413',
+          client: 'qBittorrent 5.0',
+          progress: 0.62,
+          downloadRateBytesPerSecond: 0,
+          uploadRateBytesPerSecond: 0,
+          seed: false,
+          flags: 'D',
+        },
+        {
+          address: '198.51.100.17:6881',
+          client: 'Transmission 4.0',
+          progress: 1,
+          downloadRateBytesPerSecond: 0,
+          uploadRateBytesPerSecond: 0,
+          seed: true,
+          flags: 'S',
+        },
+      ],
+      seedsConnected: 0,
+      seedsAvailable: 18,
+      peersConnected: 0,
+      peersAvailable: 8,
+      downloadRateBytesPerSecond: 0,
+      uploadRateBytesPerSecond: 0,
+      uploadedBytes: 0,
+      ratio: 0,
+      downloadLimitBytesPerSecond: null,
+      uploadLimitBytesPerSecond: 512 * 1024,
+      maxConnections: 100,
+      seedAfterComplete: false,
+      discovery: {
+        dht: true,
+        pex: true,
+        lsd: true,
+        natMapping: true,
+        natStatus: 'mapped',
+        listenPort: 51_413,
+        incomingConnections: true,
+        dhtNodes: 340,
+        webSeeds: 'disabled',
+      },
+    },
+    createdAt: iso(30),
+    updatedAt: iso(2),
+    startedAt: iso(29),
+    completedAt: null,
+  })
+}
 
 database.close()
 console.log(`Seeded screenshot profile at ${databasePath}`)

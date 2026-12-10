@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 export const themeSchema = z.enum(['system', 'light', 'dark'])
+export const lightSkinSchema = z.enum(['prism', 'ember', 'aurora', 'velvet'])
 export const torrentConnectionProfileSchema = z.enum(['balanced', 'high', 'maximum'])
 
 export const settingsSchema = z
@@ -15,6 +16,7 @@ export const settingsSchema = z
     torrentSeedAfterComplete: z.boolean(),
     resumeIncompleteDownloads: z.boolean(),
     theme: themeSchema,
+    lightSkin: lightSkinSchema,
   })
   .strict()
 

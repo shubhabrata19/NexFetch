@@ -411,6 +411,7 @@ export function JobRow({
       className={`job-row job-row--${job.status}${compact ? ' job-row--compact' : ''}${
         compact && terminal ? ' job-row--compact-terminal' : ''
       }${completionFlash ? ' job-row--just-completed' : ''}${removing ? ' job-row--removing' : ''}`}
+      data-engine={job.engineId}
       aria-label={`${job.title}, ${STATUS_LABELS[job.status]}`}
     >
       <div className="job-row-content">

@@ -30,6 +30,7 @@ export function createDefaultSettings(defaultDownloadDirectory: string): Setting
     torrentSeedAfterComplete: false,
     resumeIncompleteDownloads: true,
     theme: 'system',
+    lightSkin: 'prism',
   }
 }
 

@@ -1,5 +1,6 @@
 import type { DownloadJob } from '@shared/domain/job'
-import type { DependencyStatus, EngineInfo } from '@shared/ipc/contracts'
+import type { DependencyStatus, EngineInfo, LightSkin } from '@shared/ipc/contracts'
+import { lightSkinLabel } from '@shared/theme'
 import brandIcon from '../assets/nexfetch-icon.png'
 import { Icon } from './Icon'
 import { SidebarActivity } from './SidebarActivity'
@@ -15,6 +16,7 @@ interface SidebarProps {
   jobs: DownloadJob[]
   engines: EngineInfo[]
   resolvedTheme: 'light' | 'dark'
+  lightSkin: LightSkin
   onNavigate: (view: View) => void
   onStopJob: (jobId: string) => void
   onPauseJob: (jobId: string) => void
@@ -61,6 +63,7 @@ export function Sidebar({
   jobs,
   engines,
   resolvedTheme,
+  lightSkin,
   onNavigate,
   onStopJob,
   onPauseJob,
@@ -69,6 +72,7 @@ export function Sidebar({
 }: SidebarProps) {
   const system = systemSummary(dependencies)
   const nextTheme = resolvedTheme === 'dark' ? 'light' : 'dark'
+  const themeToggleLabel = `Switch to ${nextTheme} theme · ${lightSkinLabel(lightSkin)} light`
   const pausableEngineIds = new Set(
     engines.filter((engine) => engine.capabilities.pauseResume).map((engine) => engine.id),
   )
@@ -102,6 +106,7 @@ export function Sidebar({
               key={item.view}
               type="button"
               className={`nav-button${active ? ' nav-button--active' : ''}`}
+              data-view={item.view}
               aria-current={active ? 'page' : undefined}
               aria-label={item.label}
               title={item.label}
@@ -144,8 +149,8 @@ export function Sidebar({
             type="button"
             className="theme-toggle"
             onClick={onToggleTheme}
-            aria-label={`Switch to ${nextTheme} theme`}
-            title={`Switch to ${nextTheme} theme`}
+            aria-label={themeToggleLabel}
+            title={themeToggleLabel}
           >
             <Icon name={resolvedTheme === 'dark' ? 'sun' : 'moon'} size={15} />
           </button>

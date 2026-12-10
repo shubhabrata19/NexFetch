@@ -46,6 +46,7 @@ describe('settings service', () => {
       torrentSeedAfterComplete: false,
       resumeIncompleteDownloads: true,
       theme: 'system',
+      lightSkin: 'prism',
     })
 
     const raw = JSON.parse(readFileSync(fixture.settingsFile, 'utf8')) as unknown
@@ -87,6 +88,7 @@ describe('settings service', () => {
       torrentSeedAfterComplete: false,
       resumeIncompleteDownloads: true,
       theme: 'dark',
+      lightSkin: 'prism',
     })
   })
 
@@ -102,12 +104,14 @@ describe('settings service', () => {
       concurrentFragments: 8,
       maxDownloadRateBytesPerSecond: 2 * 1024 * 1024,
       theme: 'dark',
+      lightSkin: 'ember',
     })
 
     expect(updated.maxConcurrentDownloads).toBe(4)
     expect(updated.concurrentFragments).toBe(8)
     expect(updated.maxDownloadRateBytesPerSecond).toBe(2 * 1024 * 1024)
     expect(updated.theme).toBe('dark')
+    expect(updated.lightSkin).toBe('ember')
 
     const reloaded = new SettingsService({
       filePath: fixture.settingsFile,

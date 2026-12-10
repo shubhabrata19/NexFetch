@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { IPC } from '@shared/ipc/channels'
 import type { DownloadJob } from '@shared/domain/job'
+import { appearanceBackground } from '@shared/theme'
 import { DownloadManager } from './download/download-manager'
 import { PreviewCache } from './download/preview-cache'
 import { PreviewService } from './download/preview-service'
@@ -473,7 +474,15 @@ if (!gotSingleInstanceLock) {
         logger: appLogger,
       })
 
-      mainWindow = createMainWindow(isDev, appLogger)
+      mainWindow = createMainWindow(
+        isDev,
+        appLogger,
+        appearanceBackground(
+          settings.get().theme,
+          settings.get().lightSkin,
+          nativeTheme.shouldUseDarkColors,
+        ),
+      )
       attachWindowCloseHandler(mainWindow)
       if (isDev && process.env.NEXFETCH_CAPTURE === '1') {
         const captureWindow = mainWindow

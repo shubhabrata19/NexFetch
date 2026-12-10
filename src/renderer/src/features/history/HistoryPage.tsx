@@ -42,7 +42,7 @@ export function HistoryPage({
   })
 
   return (
-    <div className="page">
+    <div className="page page--history">
       <header className="page-header">
         <div>
           <p className="eyebrow">Archive</p>
@@ -76,6 +76,7 @@ export function HistoryPage({
               role="tab"
               aria-selected={filter === entry.id}
               className={`filter-tab${filter === entry.id ? ' filter-tab--active' : ''}`}
+              data-filter={entry.id}
               onClick={() => setFilter(entry.id)}
             >
               {entry.label}

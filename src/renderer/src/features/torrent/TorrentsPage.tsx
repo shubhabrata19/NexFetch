@@ -1517,24 +1517,24 @@ export function TorrentsPage({
                       </span>
                     </div>
                     <div className="torrent-stat-grid">
-                      <div>
+                      <div data-stat="downloaded">
                         <span>Downloaded</span>
                         <strong>
                           {formatBytes(selected.progress.downloadedBytes ?? 0)} /{' '}
                           {formatBytes(selected.progress.totalBytes ?? 0)}
                         </strong>
                       </div>
-                      <div>
+                      <div data-stat="download">
                         <span>Download</span>
                         <strong>{formatSpeed(selected.progress.bytesPerSecond ?? 0)}</strong>
                       </div>
-                      <div>
+                      <div data-stat="upload">
                         <span>Upload</span>
                         <strong>
                           {formatSpeed(selectedDetails.uploadRateBytesPerSecond ?? 0)}
                         </strong>
                       </div>
-                      <div>
+                      <div data-stat="eta">
                         <span>ETA</span>
                         <strong>
                           {selected.progress.etaSeconds !== null
@@ -1542,27 +1542,27 @@ export function TorrentsPage({
                             : '—'}
                         </strong>
                       </div>
-                      <div>
+                      <div data-stat="seeds">
                         <span>Seeds</span>
                         <strong>
                           {selectedDetails.seedsConnected ?? '—'} (
                           {selectedDetails.seedsAvailable ?? '—'})
                         </strong>
                       </div>
-                      <div>
+                      <div data-stat="peers">
                         <span>Peers</span>
                         <strong>
                           {selectedDetails.peersConnected ?? '—'} (
                           {selectedDetails.peersAvailable ?? '—'})
                         </strong>
                       </div>
-                      <div>
+                      <div data-stat="ratio">
                         <span>Ratio</span>
                         <strong>
                           {selectedDetails.ratio !== null ? selectedDetails.ratio.toFixed(2) : '—'}
                         </strong>
                       </div>
-                      <div>
+                      <div data-stat="uploaded">
                         <span>Uploaded</span>
                         <strong>{formatBytes(selectedDetails.uploadedBytes ?? 0)}</strong>
                       </div>
@@ -1828,15 +1828,15 @@ export function TorrentsPage({
                           label={`${selected.title} speed over the last three minutes`}
                         />
                         <div className="torrent-stat-grid torrent-speed-stats">
-                          <div>
+                          <div data-stat="downloaded">
                             <span>Downloaded</span>
                             <strong>{formatBytes(selected.progress.downloadedBytes ?? 0)}</strong>
                           </div>
-                          <div>
+                          <div data-stat="uploaded">
                             <span>Uploaded</span>
                             <strong>{formatBytes(selectedDetails.uploadedBytes ?? 0)}</strong>
                           </div>
-                          <div>
+                          <div data-stat="ratio">
                             <span>Ratio</span>
                             <strong>
                               {selectedDetails.ratio !== null
@@ -1844,7 +1844,7 @@ export function TorrentsPage({
                                 : '—'}
                             </strong>
                           </div>
-                          <div>
+                          <div data-stat="eta">
                             <span>ETA</span>
                             <strong>
                               {selected.progress.etaSeconds !== null

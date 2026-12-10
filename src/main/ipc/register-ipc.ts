@@ -6,6 +6,7 @@ import { isAbsolute } from 'node:path'
 import type { ZodType } from 'zod'
 import { DomainError } from '@shared/domain/errors'
 import type { ErrorCode } from '@shared/domain/errors'
+import { appearanceBackground } from '@shared/theme'
 import type {
   AppInfo,
   DownloadJob,
@@ -216,6 +217,9 @@ export function registerIpc(dependencies: IpcDependencies): () => void {
 
     const updated = settings.update(patch)
     nativeTheme.themeSource = updated.theme
+    getWindow()?.setBackgroundColor(
+      appearanceBackground(updated.theme, updated.lightSkin, nativeTheme.shouldUseDarkColors),
+    )
     getWindow()?.webContents.send(IPC.settingsChanged, updated)
     downloadManager.refreshQueue()
     logger.info('settings_updated', { keys: Object.keys(patch).sort() })
