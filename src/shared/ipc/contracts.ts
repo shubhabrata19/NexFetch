@@ -21,7 +21,7 @@ export interface AppInfo {
 
 export type Theme = 'system' | 'light' | 'dark'
 
-export type LightSkin = 'prism' | 'ember' | 'aurora' | 'velvet'
+export type LightSkin = 'prism' | 'ember' | 'citrus' | 'velvet'
 
 export type TorrentConnectionProfile = 'balanced' | 'high' | 'maximum'
 

@@ -5043,6 +5043,8 @@ body:has(.page--torrents) .toast {
   --skin-sidebar-icon-border: var(--border);
   --skin-sidebar-progress-track: var(--surface-3);
   --skin-sidebar-progress: linear-gradient(90deg, #2563eb 0%, #14b8a6 100%);
+  --skin-activity-count-bg: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+  --skin-activity-count-fg: #ffffff;
   --skin-nav-hover-bg: var(--surface-2);
   --skin-nav-active-bg: var(--nav-soft);
   --skin-nav-active-fg: var(--nav-text);
@@ -5257,7 +5259,8 @@ body:has(.page--torrents) .toast {
 }
 
 :root[data-theme='light'] .sidebar-activity-count {
-  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+  color: var(--skin-activity-count-fg);
+  background: var(--skin-activity-count-bg);
 }
 
 :root[data-theme='light'] .sidebar-job-thumb {
@@ -5810,6 +5813,8 @@ body:has(.page--torrents) .toast {
   --skin-sidebar-icon-border: var(--border);
   --skin-sidebar-progress-track: #ebddcb;
   --skin-sidebar-progress: linear-gradient(90deg, #e2571f 0%, #a21caf 100%);
+  --skin-activity-count-bg: linear-gradient(135deg, #c2410c 0%, #a21caf 100%);
+  --skin-activity-count-fg: #ffffff;
   --skin-nav-hover-bg: #f6ecdf;
   --skin-nav-active-bg: #241a15;
   --skin-nav-active-fg: #fffdf9;
@@ -5971,269 +5976,312 @@ body:has(.page--torrents) .toast {
   --skin-stat-value: #312e81;
 }
 
-/* ---------- Aurora ---------- */
+/* ---------- Citrus ---------- */
 
-:root[data-theme='light'][data-skin='aurora'] {
-  --bg: #eef1fb;
-  --surface: rgba(255, 255, 255, 0.78);
-  --surface-2: rgba(255, 255, 255, 0.56);
-  --surface-3: rgba(219, 225, 247, 0.7);
-  --text: #151331;
-  --muted: #5d5b7d;
-  --border: rgba(86, 94, 150, 0.18);
-  --border-strong: rgba(86, 94, 150, 0.32);
-  --accent: #6d28d9;
-  --accent-strong: #5b21b6;
-  --accent-text: #5b21b6;
-  --accent-contrast: #ffffff;
-  --accent-soft: rgba(124, 58, 237, 0.14);
-  --success: #047857;
-  --success-soft: rgba(16, 185, 129, 0.16);
+:root[data-theme='light'][data-skin='citrus'] {
+  --bg: #fffdf4;
+  --surface: #ffffff;
+  --surface-2: #f6fbe9;
+  --surface-3: #eaf4d2;
+  --text: #14261c;
+  --muted: #5f6f63;
+  --border: #dce8cf;
+  --border-strong: #b9d39d;
+  --accent: #bef264;
+  --accent-strong: #a3e635;
+  --accent-text: #3f6212;
+  --accent-contrast: #14261c;
+  --accent-soft: #f2fadf;
+  --success: #15803d;
+  --success-soft: #e5f7ea;
   --warning: #b45309;
-  --warning-soft: rgba(245, 158, 11, 0.18);
+  --warning-soft: #fff1d6;
   --danger: #be123c;
-  --danger-soft: rgba(244, 63, 94, 0.14);
+  --danger-soft: #ffe8ef;
   --info: #0369a1;
-  --info-soft: rgba(14, 165, 233, 0.16);
-  --focus: #5b21b6;
-  --section-downloads: #0891b2;
-  --section-downloads-text: #0e7490;
-  --section-downloads-soft: rgba(34, 211, 238, 0.18);
-  --section-torrents: #059669;
-  --section-torrents-text: #047857;
-  --section-torrents-soft: rgba(52, 211, 153, 0.17);
-  --section-history: #c026d3;
-  --section-history-text: #a21caf;
-  --section-history-soft: rgba(232, 121, 249, 0.16);
-  --section-settings: #4f46e5;
-  --section-settings-text: #4338ca;
-  --section-settings-soft: rgba(129, 140, 248, 0.18);
-  --engine-youtube: #e11d48;
-  --engine-youtube-text: #be123c;
-  --engine-youtube-soft: rgba(244, 63, 94, 0.16);
+  --info-soft: #e3f4ff;
+  --focus: #166534;
+  --section-downloads: #15803d;
+  --section-downloads-text: #166534;
+  --section-downloads-soft: #e5f7ea;
+  --section-torrents: #0f766e;
+  --section-torrents-text: #0f766e;
+  --section-torrents-soft: #dcfaf4;
+  --section-history: #b45309;
+  --section-history-text: #92400e;
+  --section-history-soft: #fff1d6;
+  --section-settings: #be185d;
+  --section-settings-text: #9d174d;
+  --section-settings-soft: #fce7f3;
+  --engine-youtube: #db2777;
+  --engine-youtube-text: #be185d;
+  --engine-youtube-soft: #fce7f3;
   --engine-http: #0284c7;
   --engine-http-text: #0369a1;
-  --engine-http-soft: rgba(14, 165, 233, 0.16);
-  --engine-torrent: #0d9488;
+  --engine-http-soft: #e0f2fe;
+  --engine-torrent: #14b8a6;
   --engine-torrent-text: #0f766e;
-  --engine-torrent-soft: rgba(20, 184, 166, 0.16);
-  --sidebar-bg: rgba(255, 255, 255, 0.32);
-  --sidebar-surface: rgba(255, 255, 255, 0.5);
-  --sidebar-text: #151331;
-  --sidebar-muted: #5d5b7d;
-  --sidebar-border: rgba(255, 255, 255, 0.52);
-  --sidebar-active-bg: rgba(255, 255, 255, 0.62);
-  --sidebar-active-text: #4338ca;
-  --sidebar-accent: #7c3aed;
-  --shadow: 0 1px 2px rgba(30, 27, 75, 0.05), 0 24px 54px rgba(76, 29, 149, 0.14);
+  --engine-torrent-soft: #ccfbf1;
+  --sidebar-bg: #14532d;
+  --sidebar-surface: #1a6638;
+  --sidebar-text: #fffdf4;
+  --sidebar-muted: rgba(255, 253, 244, 0.76);
+  --sidebar-border: rgba(255, 253, 244, 0.16);
+  --sidebar-active-bg: #bef264;
+  --sidebar-active-text: #14261c;
+  --sidebar-accent: #bef264;
+  --shadow: 0 1px 2px rgba(20, 38, 28, 0.04), 0 18px 40px rgba(20, 38, 28, 0.09);
   --radius-sm: 10px;
   --radius-md: 14px;
-  --radius-lg: 18px;
+  --radius-lg: 20px;
   --skin-canvas-wash:
-    radial-gradient(1000px 700px at 10% -4%, rgba(34, 211, 238, 0.34), transparent 60%),
-    radial-gradient(900px 680px at 92% 2%, rgba(168, 85, 247, 0.34), transparent 58%),
-    radial-gradient(760px 600px at 56% 106%, rgba(244, 114, 182, 0.28), transparent 62%),
-    radial-gradient(620px 540px at 0% 100%, rgba(52, 211, 153, 0.24), transparent 60%);
+    radial-gradient(900px 600px at 0% -10%, rgba(250, 204, 21, 0.18), transparent 60%),
+    radial-gradient(800px 560px at 100% 0%, rgba(251, 113, 133, 0.1), transparent 58%),
+    radial-gradient(700px 520px at 50% 110%, rgba(190, 242, 100, 0.16), transparent 62%);
   --skin-sidebar-wash:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.54) 0%, rgba(255, 255, 255, 0.22) 100%),
-    radial-gradient(280px 260px at 10% 0%, rgba(34, 211, 238, 0.22), transparent 70%),
-    radial-gradient(300px 300px at 96% 100%, rgba(168, 85, 247, 0.2), transparent 70%);
-  --skin-sidebar-backdrop: blur(24px) saturate(160%);
+    radial-gradient(300px 240px at 10% 0%, rgba(190, 242, 100, 0.14), transparent 70%),
+    linear-gradient(180deg, #14532d 0%, #0f3f23 100%);
   --skin-brand-gradient: linear-gradient(
     100deg,
-    #7c3aed 0%,
-    #4f46e5 42%,
-    #0891b2 78%,
-    #059669 100%
+    #bef264 0%,
+    #facc15 38%,
+    #fb923c 68%,
+    #fb7185 100%
   );
   --skin-boot-bg: radial-gradient(
     700px 420px at 50% 26%,
-    rgba(124, 58, 237, 0.16),
+    rgba(190, 242, 100, 0.16),
     transparent 64%
   );
-  --skin-overlay-bg: color-mix(in srgb, var(--bg) 30%, rgba(21, 19, 49, 0.44));
+  --skin-overlay-bg: color-mix(in srgb, var(--bg) 32%, rgba(20, 38, 28, 0.46));
   --skin-display-font: var(--font-sans);
   --skin-figure-font: var(--font-sans);
-  --skin-title-weight: 750;
+  --skin-title-weight: 800;
   --skin-title-letter-spacing: -0.04em;
-  --skin-label-letter-spacing: 0.15em;
+  --skin-label-letter-spacing: 0.11em;
   --skin-card-bg: var(--surface);
-  --skin-card-border: rgba(255, 255, 255, 0.62);
-  --skin-card-border-width: 1px;
-  --skin-card-radius: var(--radius-lg);
+  --skin-card-border: #e3efd6;
   --skin-card-shadow: var(--shadow);
-  --skin-card-backdrop: blur(22px) saturate(160%);
-  --skin-sidebar-card-bg: rgba(255, 255, 255, 0.5);
-  --skin-sidebar-card-border: rgba(255, 255, 255, 0.56);
-  --skin-sidebar-card-shadow: 0 14px 34px rgba(76, 29, 149, 0.1);
-  --skin-sidebar-icon-bg: rgba(255, 255, 255, 0.48);
-  --skin-sidebar-icon-border: rgba(255, 255, 255, 0.6);
-  --skin-sidebar-progress-track: rgba(255, 255, 255, 0.5);
-  --skin-sidebar-progress: linear-gradient(90deg, #0891b2 0%, #7c3aed 100%);
-  --skin-nav-hover-bg: rgba(255, 255, 255, 0.42);
-  --skin-nav-active-bg: rgba(255, 255, 255, 0.64);
-  --skin-nav-active-fg: #4338ca;
-  --skin-nav-active-svg-bg: rgba(124, 58, 237, 0.16);
-  --skin-nav-badge-bg: linear-gradient(135deg, #6d28d9 0%, #4338ca 100%);
-  --skin-nav-badge-fg: #ffffff;
-  --skin-sidebar-stop-hover-bg: rgba(255, 255, 255, 0.52);
-  --skin-sidebar-stop-hover-border: rgba(255, 255, 255, 0.7);
-  --skin-system-hover-bg: rgba(255, 255, 255, 0.42);
-  --skin-theme-toggle-bg: rgba(255, 255, 255, 0.52);
-  --skin-theme-toggle-hover-bg: rgba(255, 255, 255, 0.78);
-  --skin-theme-toggle-hover-border: rgba(255, 255, 255, 0.9);
-  --skin-page-downloads-rule: linear-gradient(90deg, #0891b2 0%, #38bdf8 100%);
-  --skin-page-torrents-rule: linear-gradient(90deg, #059669 0%, #2dd4bf 55%, #22d3ee 100%);
-  --skin-page-history-rule: linear-gradient(90deg, #c026d3 0%, #e879f9 55%, #f472b6 100%);
-  --skin-page-settings-rule: linear-gradient(90deg, #4f46e5 0%, #8b5cf6 55%, #c026d3 100%);
-  --chip-downloads-bg: linear-gradient(135deg, rgba(34, 211, 238, 0.3), rgba(56, 189, 248, 0.16));
-  --chip-downloads-fg: #0e7490;
-  --chip-torrents-bg: linear-gradient(135deg, rgba(52, 211, 153, 0.3), rgba(20, 184, 166, 0.16));
-  --chip-torrents-fg: #047857;
-  --chip-history-bg: linear-gradient(135deg, rgba(232, 121, 249, 0.3), rgba(244, 114, 182, 0.16));
-  --chip-history-fg: #a21caf;
-  --chip-settings-bg: linear-gradient(135deg, rgba(129, 140, 248, 0.32), rgba(139, 92, 246, 0.16));
-  --chip-settings-fg: #4338ca;
-  --chip-youtube-bg: linear-gradient(135deg, rgba(244, 63, 94, 0.28), rgba(236, 72, 153, 0.16));
-  --chip-youtube-fg: #be123c;
-  --chip-http-bg: linear-gradient(135deg, rgba(14, 165, 233, 0.28), rgba(56, 189, 248, 0.16));
-  --chip-http-fg: #0369a1;
-  --chip-torrent-bg: linear-gradient(135deg, rgba(20, 184, 166, 0.28), rgba(16, 185, 129, 0.16));
-  --chip-torrent-fg: #0f766e;
-  --skin-primary-bg: linear-gradient(135deg, #7c3aed 0%, #6d28d9 52%, #4338ca 100%);
-  --skin-primary-bg-hover: linear-gradient(135deg, #6d28d9 0%, #5b21b6 52%, #3730a3 100%);
+  --skin-sidebar-card-bg: rgba(255, 255, 255, 0.08);
+  --skin-sidebar-card-border: rgba(255, 253, 244, 0.16);
+  --skin-sidebar-card-shadow: none;
+  --skin-sidebar-icon-bg: rgba(190, 242, 100, 0.12);
+  --skin-sidebar-icon-border: rgba(190, 242, 100, 0.2);
+  --skin-sidebar-progress-track: rgba(255, 255, 255, 0.14);
+  --skin-sidebar-progress: linear-gradient(90deg, #bef264, #fb923c);
+  --skin-activity-count-bg: #fb923c;
+  --skin-activity-count-fg: #14261c;
+  --skin-nav-hover-bg: rgba(255, 255, 255, 0.1);
+  --skin-nav-active-bg: #bef264;
+  --skin-nav-active-fg: #14261c;
+  --skin-nav-active-svg-bg: rgba(20, 38, 28, 0.12);
+  --skin-nav-badge-bg: #fb923c;
+  --skin-nav-badge-fg: #14261c;
+  --skin-sidebar-stop-hover-bg: rgba(255, 255, 255, 0.12);
+  --skin-sidebar-stop-hover-border: rgba(255, 253, 244, 0.2);
+  --skin-system-hover-bg: rgba(255, 255, 255, 0.1);
+  --skin-theme-toggle-bg: rgba(255, 253, 244, 0.1);
+  --skin-theme-toggle-hover-bg: rgba(255, 253, 244, 0.2);
+  --skin-theme-toggle-hover-border: rgba(255, 253, 244, 0.32);
+  --skin-page-downloads-rule: linear-gradient(90deg, #15803d, #84cc16);
+  --skin-page-torrents-rule: linear-gradient(90deg, #0f766e, #84cc16);
+  --skin-page-history-rule: linear-gradient(90deg, #b45309, #fb7185);
+  --skin-page-settings-rule: linear-gradient(90deg, #be185d, #fb923c);
+  --chip-downloads-bg: #15803d;
+  --chip-downloads-fg: #ffffff;
+  --chip-torrents-bg: #0f766e;
+  --chip-torrents-fg: #ffffff;
+  --chip-history-bg: #b45309;
+  --chip-history-fg: #ffffff;
+  --chip-settings-bg: #be185d;
+  --chip-settings-fg: #ffffff;
+  --chip-youtube-bg: #be185d;
+  --chip-youtube-fg: #ffffff;
+  --chip-http-bg: #0369a1;
+  --chip-http-fg: #ffffff;
+  --chip-torrent-bg: #0f766e;
+  --chip-torrent-fg: #ffffff;
+  --skin-primary-bg: linear-gradient(180deg, #d9f99d 0%, #bef264 55%, #a3e635 100%);
+  --skin-primary-bg-hover: linear-gradient(180deg, #bef264 0%, #84cc16 100%);
   --skin-primary-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 10px 26px rgba(109, 40, 217, 0.32);
+    inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 8px 18px rgba(132, 204, 22, 0.24);
   --skin-primary-shadow-hover:
-    inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 14px 34px rgba(91, 33, 182, 0.4);
-  --skin-empty-bg: linear-gradient(135deg, #0891b2 0%, #7c3aed 55%, #db2777 100%);
-  --skin-empty-fg: #ffffff;
+    inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 12px 24px rgba(101, 163, 13, 0.3);
+  --skin-empty-bg: linear-gradient(135deg, #bef264 0%, #fb923c 55%, #fb7185 100%);
+  --skin-empty-fg: #14261c;
   --skin-empty-border: transparent;
-  --skin-empty-shadow: 0 14px 34px rgba(109, 40, 217, 0.3);
-  --skin-progress: linear-gradient(90deg, #22d3ee 0%, #7c3aed 58%, #c026d3 100%);
-  --skin-progress-torrent: linear-gradient(90deg, #2dd4bf 0%, #0891b2 55%, #7c3aed 100%);
+  --skin-empty-shadow: 0 12px 26px rgba(132, 204, 22, 0.24);
+  --skin-progress: linear-gradient(90deg, #84cc16 0%, #22c55e 55%, #14b8a6 100%);
+  --skin-progress-torrent: linear-gradient(90deg, #14b8a6 0%, #84cc16 100%);
   --skin-download-panel-bg:
-    radial-gradient(80% 90% at 102% -10%, rgba(192, 38, 211, 0.12), transparent 58%),
-    radial-gradient(70% 90% at -10% -10%, rgba(8, 145, 178, 0.12), transparent 58%), var(--surface);
-  --skin-queue-rail: linear-gradient(90deg, #0891b2 0%, #7c3aed 52%, #db2777 100%);
-  --skin-search-bg: rgba(255, 255, 255, 0.5);
-  --skin-selected-bg: linear-gradient(
-    135deg,
-    rgba(45, 212, 191, 0.2) 0%,
-    rgba(129, 140, 248, 0.2) 100%
-  );
-  --skin-list-hover-bg: rgba(255, 255, 255, 0.44);
-  --skin-list-hover-border: rgba(255, 255, 255, 0.72);
+    radial-gradient(80% 90% at 102% -10%, rgba(251, 146, 60, 0.1), transparent 58%),
+    radial-gradient(70% 90% at -10% -10%, rgba(190, 242, 100, 0.16), transparent 58%),
+    var(--surface);
+  --skin-queue-rail: linear-gradient(90deg, #bef264 0%, #fb923c 55%, #fb7185 100%);
+  --skin-search-bg: #f6fbe9;
+  --skin-selected-bg: linear-gradient(135deg, #f2fadf 0%, #e6fbf7 100%);
+  --skin-list-hover-bg: #fafff3;
+  --skin-list-hover-border: #cfe6b5;
   --skin-detail-bg:
-    radial-gradient(90% 50% at 100% 0%, rgba(168, 85, 247, 0.14), transparent 55%), var(--surface);
-  --skin-settings-bg:
-    radial-gradient(90% 100% at 100% 0%, rgba(124, 58, 237, 0.14), transparent 55%), var(--surface);
-  --skin-detail-rail: linear-gradient(90deg, #0891b2 0%, #7c3aed 38%, #db2777 70%, #f59e0b 100%);
+    radial-gradient(90% 50% at 100% 0%, rgba(190, 242, 100, 0.14), transparent 55%), var(--surface);
+  --skin-detail-rail: linear-gradient(90deg, #bef264 0%, #fb923c 55%, #fb7185 100%);
   --skin-live-overview-bg:
-    radial-gradient(100% 140% at 0% 0%, rgba(56, 189, 248, 0.2), transparent 58%),
-    radial-gradient(100% 140% at 100% 100%, rgba(168, 85, 247, 0.18), transparent 58%),
-    rgba(255, 255, 255, 0.36);
-  --skin-live-overview-border: rgba(255, 255, 255, 0.62);
-  --skin-secondary-hover-bg: rgba(255, 255, 255, 0.6);
-  --skin-secondary-hover-border: rgba(255, 255, 255, 0.8);
-  --skin-folder-bg: rgba(255, 255, 255, 0.42);
-  --skin-table-head-bg: rgba(255, 255, 255, 0.44);
-  --skin-table-head-text: #5d5b7d;
-  --skin-speed-canvas-bg: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.56) 0%,
-    rgba(238, 250, 255, 0.4) 100%
-  );
-  --skin-speed-canvas-border: rgba(255, 255, 255, 0.62);
-  --skin-chart-area: rgba(34, 211, 238, 0.5);
+    radial-gradient(100% 140% at 0% 0%, rgba(190, 242, 100, 0.18), transparent 58%),
+    radial-gradient(100% 140% at 100% 100%, rgba(251, 146, 60, 0.1), transparent 58%), #fdfff7;
+  --skin-live-overview-border: #e3efd6;
+  --skin-secondary-hover-bg: #f6fbe9;
+  --skin-secondary-hover-border: #cfe6b5;
+  --skin-folder-bg: #f6fbe9;
+  --skin-table-head-bg: #f2fadf;
+  --skin-table-head-text: #5f6f63;
+  --skin-speed-canvas-bg: linear-gradient(180deg, #fdfff7 0%, #f6fbe9 100%);
+  --skin-speed-canvas-border: #e3efd6;
+  --skin-chart-area: #d9f99d;
   --skin-chart-area-opacity: 0.55;
-  --skin-chart-download: #0891b2;
-  --skin-chart-upload: #c026d3;
-  --skin-chart-width: 1.9;
-  --skin-priority-skip-bg: rgba(255, 255, 255, 0.44);
-  --skin-priority-skip-fg: #5d5b7d;
-  --skin-priority-low-bg: rgba(245, 158, 11, 0.18);
+  --skin-chart-download: #15803d;
+  --skin-chart-upload: #ea580c;
+  --skin-chart-width: 2;
+  --skin-settings-bg:
+    radial-gradient(90% 100% at 100% 0%, rgba(190, 242, 100, 0.12), transparent 55%), var(--surface);
+  --skin-priority-skip-bg: #eef2e9;
+  --skin-priority-skip-fg: #5f6f63;
+  --skin-priority-low-bg: #fff1d6;
   --skin-priority-low-fg: #b45309;
-  --skin-priority-normal-bg: rgba(14, 165, 233, 0.16);
+  --skin-priority-normal-bg: #e0f2fe;
   --skin-priority-normal-fg: #0369a1;
-  --skin-priority-high-bg: rgba(16, 185, 129, 0.16);
-  --skin-priority-high-fg: #047857;
-  --skin-priority-mixed-bg: rgba(139, 92, 246, 0.16);
-  --skin-priority-mixed-fg: #6d28d9;
-  --skin-stat-padding: 10px;
-  --skin-stat-radius: 12px;
-  --skin-stat-border: 1px solid rgba(255, 255, 255, 0.56);
-  --skin-stat-bg: rgba(255, 255, 255, 0.42);
-  --skin-stat-fg: var(--text);
-  --skin-stat-label: #5d5b7d;
-  --skin-stat-value: #151331;
-  --skin-stat-value-size: 11.5px;
+  --skin-priority-high-bg: #e5f7ea;
+  --skin-priority-high-fg: #15803d;
+  --skin-priority-mixed-bg: #fce7f3;
+  --skin-priority-mixed-fg: #be185d;
+  --skin-stat-padding: 10px 12px;
+  --skin-stat-radius: 14px;
+  --skin-stat-border: 2px solid #e3efd6;
+  --skin-stat-bg: #ffffff;
+  --skin-stat-fg: #14261c;
+  --skin-stat-label: #5f6f63;
+  --skin-stat-value: #14261c;
+  --skin-stat-value-size: 12.5px;
   --skin-stat-value-wrap: normal;
 }
 
-:root[data-theme='light'][data-skin='aurora'] .nav-button--active {
+:root[data-theme='light'][data-skin='citrus'] .nav-button {
+  border-radius: 12px;
+}
+
+:root[data-theme='light'][data-skin='citrus'] .nav-button svg {
+  color: #f7fee7;
+  background: rgba(190, 242, 100, 0.14);
+}
+
+:root[data-theme='light'][data-skin='citrus'] .nav-button:hover svg {
+  background: rgba(190, 242, 100, 0.22);
+}
+
+:root[data-theme='light'][data-skin='citrus'] .nav-button--active svg {
+  color: #14261c;
+  background: rgba(20, 38, 28, 0.12);
+}
+
+:root[data-theme='light'][data-skin='citrus'] .nav-button--active::before {
+  background: #14261c;
+}
+
+:root[data-theme='light'][data-skin='citrus'] .brand-mark {
+  border-color: rgba(190, 242, 100, 0.24);
   box-shadow:
-    0 0 0 1px rgba(124, 58, 237, 0.18),
-    0 10px 24px rgba(109, 40, 217, 0.16);
+    0 0 0 1px rgba(20, 38, 28, 0.18),
+    0 10px 22px rgba(0, 0, 0, 0.24);
 }
 
-:root[data-theme='light'][data-skin='aurora'] .nav-button svg,
-:root[data-theme='light'][data-skin='aurora'] .nav-button--active svg {
-  background: rgba(255, 255, 255, 0.46);
+:root[data-theme='light'][data-skin='citrus'] .sidebar-activity {
+  border-radius: 16px;
 }
 
-:root[data-theme='light'][data-skin='aurora'] .source-tab--active,
-:root[data-theme='light'][data-skin='aurora'] .filter-tab--active {
+:root[data-theme='light'][data-skin='citrus'] .button {
+  border-radius: 12px;
+}
+
+:root[data-theme='light'][data-skin='citrus'] .source-tabs,
+:root[data-theme='light'][data-skin='citrus'] .filter-tabs {
+  background: #f6fbe9;
+  border-color: var(--border);
+  border-radius: 14px;
+}
+
+:root[data-theme='light'][data-skin='citrus'] .source-tab,
+:root[data-theme='light'][data-skin='citrus'] .filter-tab {
+  border-radius: 10px;
+}
+
+:root[data-theme='light'][data-skin='citrus'] .page-header .eyebrow::before {
+  width: 9px;
+  height: 9px;
+  vertical-align: 1px;
+  border-radius: 999px;
+}
+
+:root[data-theme='light'][data-skin='citrus'] .page--downloads > .page-header .badge,
+:root[data-theme='light'][data-skin='citrus'] .page--history > .page-header .badge,
+:root[data-theme='light'][data-skin='citrus'] .torrent-limit-summary {
+  border-color: transparent;
+}
+
+:root[data-theme='light'][data-skin='citrus'] .source-tab--active,
+:root[data-theme='light'][data-skin='citrus'] .filter-tab--active {
   box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.7),
-    0 6px 16px rgba(109, 40, 217, 0.12);
+    inset 0 0 0 1px rgba(20, 38, 28, 0.16),
+    0 4px 10px rgba(20, 38, 28, 0.08);
 }
 
-:root[data-theme='light'][data-skin='aurora'] .button--primary {
-  border-color: rgba(255, 255, 255, 0.18);
+:root[data-theme='light'][data-skin='citrus'] .queue-rail-card::before {
+  height: 4px;
+  border-radius: 0 0 999px 999px;
 }
 
-:root[data-theme='light'][data-skin='aurora'] .settings-card::before {
-  height: 2px;
-  background: linear-gradient(
-    90deg,
-    var(--settings-accent, var(--accent)) 0%,
-    color-mix(in srgb, var(--settings-accent, var(--accent)) 10%, #fff) 60%,
-    transparent 100%
-  );
-  box-shadow: 0 2px 10px color-mix(in srgb, var(--settings-accent, var(--accent)) 32%, transparent);
+:root[data-theme='light'][data-skin='citrus'] .torrent-detail::before {
+  top: 0;
+  right: auto;
+  left: 24px;
+  width: 120px;
+  height: 4px;
+  border-radius: 0 0 999px 999px;
 }
 
-:root[data-theme='light'][data-skin='aurora'] .torrent-stat-grid > [data-stat='downloaded'] {
-  --skin-stat-bg: rgba(56, 189, 248, 0.18);
+:root[data-theme='light'][data-skin='citrus'] .settings-card::before {
+  height: 3px;
+  border-radius: 0 0 999px 999px;
 }
 
-:root[data-theme='light'][data-skin='aurora'] .torrent-stat-grid > [data-stat='download'] {
-  --skin-stat-bg: rgba(34, 211, 238, 0.18);
+:root[data-theme='light'][data-skin='citrus'] .torrent-stat-grid > [data-stat='downloaded'] {
+  --skin-stat-border: 2px solid rgba(21, 128, 61, 0.35);
 }
 
-:root[data-theme='light'][data-skin='aurora'] .torrent-stat-grid > [data-stat='upload'] {
-  --skin-stat-bg: rgba(192, 38, 211, 0.12);
+:root[data-theme='light'][data-skin='citrus'] .torrent-stat-grid > [data-stat='download'] {
+  --skin-stat-border: 2px solid rgba(132, 204, 22, 0.5);
 }
 
-:root[data-theme='light'][data-skin='aurora'] .torrent-stat-grid > [data-stat='eta'] {
-  --skin-stat-bg: rgba(129, 140, 248, 0.16);
+:root[data-theme='light'][data-skin='citrus'] .torrent-stat-grid > [data-stat='upload'] {
+  --skin-stat-border: 2px solid rgba(234, 88, 12, 0.32);
 }
 
-:root[data-theme='light'][data-skin='aurora'] .torrent-stat-grid > [data-stat='seeds'] {
-  --skin-stat-bg: rgba(52, 211, 153, 0.18);
+:root[data-theme='light'][data-skin='citrus'] .torrent-stat-grid > [data-stat='eta'] {
+  --skin-stat-border: 2px solid rgba(190, 24, 93, 0.3);
 }
 
-:root[data-theme='light'][data-skin='aurora'] .torrent-stat-grid > [data-stat='peers'] {
-  --skin-stat-bg: rgba(45, 212, 191, 0.16);
+:root[data-theme='light'][data-skin='citrus'] .torrent-stat-grid > [data-stat='seeds'] {
+  --skin-stat-border: 2px solid rgba(21, 128, 61, 0.4);
 }
 
-:root[data-theme='light'][data-skin='aurora'] .torrent-stat-grid > [data-stat='ratio'] {
-  --skin-stat-bg: rgba(232, 121, 249, 0.14);
+:root[data-theme='light'][data-skin='citrus'] .torrent-stat-grid > [data-stat='peers'] {
+  --skin-stat-border: 2px solid rgba(15, 118, 110, 0.32);
 }
 
-:root[data-theme='light'][data-skin='aurora'] .torrent-stat-grid > [data-stat='uploaded'] {
-  --skin-stat-bg: rgba(14, 165, 233, 0.14);
+:root[data-theme='light'][data-skin='citrus'] .torrent-stat-grid > [data-stat='ratio'] {
+  --skin-stat-border: 2px solid rgba(180, 83, 9, 0.32);
+}
+
+:root[data-theme='light'][data-skin='citrus'] .torrent-stat-grid > [data-stat='uploaded'] {
+  --skin-stat-border: 2px solid rgba(3, 105, 161, 0.32);
 }
 
 /* ---------- Velvet ---------- */
@@ -6318,6 +6366,8 @@ body:has(.page--torrents) .toast {
   --skin-sidebar-icon-border: rgba(255, 255, 255, 0.22);
   --skin-sidebar-progress-track: rgba(0, 0, 0, 0.26);
   --skin-sidebar-progress: #f0a500;
+  --skin-activity-count-bg: #f0a500;
+  --skin-activity-count-fg: #141210;
   --skin-nav-hover-bg: rgba(255, 255, 255, 0.12);
   --skin-nav-active-bg: #141210;
   --skin-nav-active-fg: #fffdf8;
@@ -6672,20 +6722,20 @@ body:has(.page--torrents) .toast {
   background: #0f766e;
 }
 
-.skin-swatch--aurora span:nth-child(1) {
-  background: #06b6d4;
+.skin-swatch--citrus span:nth-child(1) {
+  background: #14532d;
 }
 
-.skin-swatch--aurora span:nth-child(2) {
-  background: #8b5cf6;
+.skin-swatch--citrus span:nth-child(2) {
+  background: #bef264;
 }
 
-.skin-swatch--aurora span:nth-child(3) {
-  background: #ec4899;
+.skin-swatch--citrus span:nth-child(3) {
+  background: #fb923c;
 }
 
-.skin-swatch--aurora span:nth-child(4) {
-  background: #10b981;
+.skin-swatch--citrus span:nth-child(4) {
+  background: #fb7185;
 }
 
 .skin-swatch--velvet span:nth-child(1) {
