@@ -96,7 +96,7 @@ export function SettingsPage({
   }
 
   return (
-    <div className="page">
+    <div className="page page--settings">
       <header className="page-header">
         <div>
           <p className="eyebrow">Preferences</p>

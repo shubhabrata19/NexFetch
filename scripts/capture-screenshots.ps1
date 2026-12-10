@@ -3,13 +3,17 @@
 # Usage:
 #   npm run screenshots
 #   npm run screenshots -- -Views "downloads:youtube,torrents" -OutDir "docs/images"
+#   npm run screenshots -- -Theme light -PausedDemo -OutDir "docs/images/light"
 #
 # The app is launched with NEXFETCH_CAPTURE=1; the dev-only harness switches
 # views, writes PNGs, and quits. The real user profile is never touched.
 
 param(
   [string]$OutDir = 'docs/images',
-  [string]$Views = 'downloads:youtube,torrents,history,settings'
+  [string]$Views = 'downloads:youtube,torrents,history,settings',
+  [ValidateSet('dark', 'light')]
+  [string]$Theme = 'dark',
+  [switch]$PausedDemo
 )
 
 $ErrorActionPreference = 'Stop'
@@ -20,8 +24,10 @@ $profile = Join-Path $env:TEMP ("nexfetch-screenshots-" + [guid]::NewGuid().ToSt
 New-Item -ItemType Directory -Force -Path $profile | Out-Null
 
 try {
-  Write-Host "Seeding isolated screenshot profile..."
-  & node (Join-Path $PSScriptRoot 'seed-screenshot-profile.mjs') $profile
+  Write-Host "Seeding isolated screenshot profile ($Theme theme)..."
+  $seedArgs = @((Join-Path $PSScriptRoot 'seed-screenshot-profile.mjs'), $profile, '--theme', $Theme)
+  if ($PausedDemo) { $seedArgs += '--paused-demo' }
+  & node @seedArgs
   if ($LASTEXITCODE -ne 0) { throw 'Failed to seed the screenshot profile.' }
 
   $env:NEXFETCH_USER_DATA_DIR = $profile

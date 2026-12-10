@@ -102,6 +102,7 @@ export function Sidebar({
               key={item.view}
               type="button"
               className={`nav-button${active ? ' nav-button--active' : ''}`}
+              data-view={item.view}
               aria-current={active ? 'page' : undefined}
               aria-label={item.label}
               title={item.label}

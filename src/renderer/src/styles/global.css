@@ -4,38 +4,61 @@
     system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace;
 
-  --bg: #fff7f6;
+  --bg: #f6f7fc;
   --surface: #ffffff;
-  --surface-2: #f9eef0;
-  --surface-3: #f3dde2;
-  --text: #1b0d12;
-  --muted: #6a4f57;
-  --border: #e8cdd3;
-  --border-strong: #d9b5bd;
-  --accent: #c8102e;
-  --accent-strong: #a60d25;
-  --accent-text: #a60d25;
+  --surface-2: #f3f4fb;
+  --surface-3: #e9ecf7;
+  --text: #181b2e;
+  --muted: #5d6279;
+  --border: #e3e6f2;
+  --border-strong: #ccd1e2;
+  --accent: #4f46e5;
+  --accent-strong: #4338ca;
+  --accent-text: #4338ca;
   --accent-contrast: #ffffff;
-  --accent-soft: #fce4e8;
-  --burgundy: #5a1424;
-  --burgundy-strong: #741b30;
-  --burgundy-soft: #f3dde2;
-  --success: #18794e;
-  --success-soft: #e6f6ee;
-  --warning: #9a5a00;
-  --warning-soft: #fdf0dc;
-  --danger: #b42335;
-  --danger-soft: #fce4e8;
-  --focus: #a60d25;
-  --sidebar-bg: #4a101d;
-  --sidebar-surface: #5a1424;
-  --sidebar-text: #fff6f7;
-  --sidebar-muted: #e3b8c2;
-  --sidebar-border: rgba(255, 255, 255, 0.12);
-  --sidebar-active-bg: rgba(255, 255, 255, 0.1);
-  --sidebar-active-text: #ffffff;
-  --sidebar-accent: #ff8a94;
-  --shadow: 0 1px 2px rgba(74, 16, 29, 0.06), 0 12px 30px rgba(74, 16, 29, 0.08);
+  --accent-soft: #edeefe;
+  --burgundy: #4f46e5;
+  --burgundy-strong: #4338ca;
+  --burgundy-soft: #edeefe;
+  --info: #0369a1;
+  --info-soft: #e0f2fe;
+  --success: #047857;
+  --success-soft: #e7f8f1;
+  --warning: #b45309;
+  --warning-soft: #fff3dd;
+  --danger: #be123c;
+  --danger-soft: #ffe7ed;
+  --focus: #4338ca;
+  --section-downloads: #2563eb;
+  --section-downloads-text: #1d4ed8;
+  --section-downloads-soft: #e8f1ff;
+  --section-torrents: #0f766e;
+  --section-torrents-text: #0f766e;
+  --section-torrents-soft: #def7f1;
+  --section-history: #b45309;
+  --section-history-text: #92400e;
+  --section-history-soft: #fff2d8;
+  --section-settings: #6d28d9;
+  --section-settings-text: #5b21b6;
+  --section-settings-soft: #f1ebff;
+  --engine-youtube: #db2777;
+  --engine-youtube-text: #be185d;
+  --engine-youtube-soft: #fce7f3;
+  --engine-http: #0284c7;
+  --engine-http-text: #0369a1;
+  --engine-http-soft: #e0f2fe;
+  --engine-torrent: #14b8a6;
+  --engine-torrent-text: #0f766e;
+  --engine-torrent-soft: #ccfbf1;
+  --sidebar-bg: #fbfaff;
+  --sidebar-surface: #ffffff;
+  --sidebar-text: #1a1d2f;
+  --sidebar-muted: #636881;
+  --sidebar-border: #e6e8f2;
+  --sidebar-active-bg: #eef0ff;
+  --sidebar-active-text: #4338ca;
+  --sidebar-accent: #4f46e5;
+  --shadow: 0 1px 2px rgba(24, 27, 62, 0.05), 0 14px 34px rgba(24, 27, 62, 0.08);
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 16px;
@@ -4968,4 +4991,551 @@ body:has(.page--torrents) .toast {
   .dialog {
     animation: none;
   }
+}
+
+/* Light theme — Prism
+   The light experience has its own identity: porcelain surfaces, soft
+   multi-color light, and colors that carry meaning. Everything below is
+   scoped to the light theme so dark mode remains unchanged. */
+
+:root[data-theme='light'] .app-shell {
+  background:
+    radial-gradient(1100px 620px at 6% -10%, rgba(255, 138, 101, 0.16), transparent 62%),
+    radial-gradient(1000px 640px at 102% -6%, rgba(45, 212, 191, 0.14), transparent 58%),
+    radial-gradient(900px 560px at 56% 112%, rgba(124, 92, 255, 0.1), transparent 62%), var(--bg);
+}
+
+:root[data-theme='light'] .sidebar {
+  background:
+    radial-gradient(300px 240px at 12% 0%, rgba(255, 138, 101, 0.1), transparent 72%),
+    radial-gradient(260px 280px at 96% 104%, rgba(45, 212, 191, 0.1), transparent 70%),
+    linear-gradient(180deg, #fffdfb 0%, #fbfaff 48%, #f5f7ff 100%);
+  border-right-color: var(--sidebar-border);
+}
+
+:root[data-theme='light'] .brand-mark {
+  box-shadow:
+    0 0 0 1px rgba(24, 27, 62, 0.08),
+    0 10px 22px rgba(24, 27, 62, 0.18);
+}
+
+:root[data-theme='light'] .brand-name-accent {
+  color: transparent;
+  background: linear-gradient(100deg, #e11d48 0%, #db2777 32%, #7c3aed 68%, #2563eb 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+:root[data-theme='light'] .nav-button {
+  color: var(--sidebar-muted);
+}
+
+:root[data-theme='light'] .nav-button[data-view='downloads'] {
+  --nav-hue: var(--section-downloads);
+  --nav-text: var(--section-downloads-text);
+  --nav-soft: var(--section-downloads-soft);
+}
+
+:root[data-theme='light'] .nav-button[data-view='torrents'] {
+  --nav-hue: var(--section-torrents);
+  --nav-text: var(--section-torrents-text);
+  --nav-soft: var(--section-torrents-soft);
+}
+
+:root[data-theme='light'] .nav-button[data-view='history'] {
+  --nav-hue: var(--section-history);
+  --nav-text: var(--section-history-text);
+  --nav-soft: var(--section-history-soft);
+}
+
+:root[data-theme='light'] .nav-button[data-view='settings'] {
+  --nav-hue: var(--section-settings);
+  --nav-text: var(--section-settings-text);
+  --nav-soft: var(--section-settings-soft);
+}
+
+:root[data-theme='light'] .nav-button svg {
+  box-sizing: border-box;
+  width: 30px;
+  height: 30px;
+  padding: 6px;
+  color: var(--nav-hue, var(--accent));
+  background: color-mix(in srgb, var(--nav-hue, var(--accent)) 10%, transparent);
+  border-radius: 9px;
+  transition:
+    background-color var(--motion-fast) var(--ease-standard),
+    color var(--motion-fast) var(--ease-standard);
+}
+
+:root[data-theme='light'] .nav-button:hover {
+  color: var(--sidebar-text);
+  background: var(--surface-2);
+}
+
+:root[data-theme='light'] .nav-button:hover svg {
+  background: color-mix(in srgb, var(--nav-hue, var(--accent)) 16%, transparent);
+}
+
+:root[data-theme='light'] .nav-button--active,
+:root[data-theme='light'] .nav-button--active:hover {
+  color: var(--nav-text, var(--accent-text));
+  background: var(--nav-soft, var(--accent-soft));
+}
+
+:root[data-theme='light'] .nav-button--active::before {
+  top: 11px;
+  bottom: 11px;
+  width: 3px;
+  background: var(--nav-hue, var(--accent));
+}
+
+:root[data-theme='light'] .nav-button--active svg {
+  background: color-mix(in srgb, var(--nav-hue, var(--accent)) 16%, #fff);
+}
+
+:root[data-theme='light'] .nav-badge {
+  background: var(--section-torrents);
+}
+
+:root[data-theme='light'] .sidebar-activity {
+  background: rgba(255, 255, 255, 0.76);
+  border-color: var(--sidebar-border);
+  box-shadow: 0 8px 22px rgba(24, 27, 62, 0.06);
+}
+
+:root[data-theme='light'] .sidebar-activity--idle {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+:root[data-theme='light'] .sidebar-activity-count {
+  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+}
+
+:root[data-theme='light'] .sidebar-job-thumb {
+  color: var(--sidebar-muted);
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+
+:root[data-theme='light'] .sidebar-progress {
+  background: var(--surface-3);
+}
+
+:root[data-theme='light'] .sidebar-progress-fill {
+  background: linear-gradient(90deg, #2563eb 0%, #14b8a6 100%);
+}
+
+:root[data-theme='light'] .sidebar-job-stop:hover:not(:disabled) {
+  color: var(--sidebar-text);
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+
+:root[data-theme='light'] .sidebar-activity-compact {
+  color: var(--sidebar-muted);
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+:root[data-theme='light'] .sidebar-compact-progress {
+  background: var(--surface-3);
+}
+
+:root[data-theme='light'] .theme-toggle {
+  color: var(--sidebar-muted);
+  background: rgba(255, 255, 255, 0.8);
+  border-color: var(--sidebar-border);
+}
+
+:root[data-theme='light'] .theme-toggle:hover {
+  color: var(--sidebar-text);
+  background: var(--surface);
+  border-color: var(--border-strong);
+}
+
+:root[data-theme='light'] .system-chip:hover {
+  color: var(--sidebar-text);
+  background: var(--surface-2);
+}
+
+:root[data-theme='light'] .page--downloads {
+  --page-accent: var(--section-downloads);
+  --page-accent-text: var(--section-downloads-text);
+  --page-accent-soft: var(--section-downloads-soft);
+  --page-rule: linear-gradient(90deg, #2563eb 0%, #06b6d4 100%);
+}
+
+:root[data-theme='light'] .page--torrents {
+  --page-accent: var(--section-torrents);
+  --page-accent-text: var(--section-torrents-text);
+  --page-accent-soft: var(--section-torrents-soft);
+  --page-rule: linear-gradient(90deg, #0f766e 0%, #14b8a6 55%, #22d3ee 100%);
+}
+
+:root[data-theme='light'] .page--history {
+  --page-accent: var(--section-history);
+  --page-accent-text: var(--section-history-text);
+  --page-accent-soft: var(--section-history-soft);
+  --page-rule: linear-gradient(90deg, #b45309 0%, #f59e0b 55%, #fb7185 100%);
+}
+
+:root[data-theme='light'] .page--settings {
+  --page-accent: var(--section-settings);
+  --page-accent-text: var(--section-settings-text);
+  --page-accent-soft: var(--section-settings-soft);
+  --page-rule: linear-gradient(90deg, #6d28d9 0%, #c026d3 55%, #f472b6 100%);
+}
+
+:root[data-theme='light'] .page-header .eyebrow {
+  color: var(--page-accent-text, var(--accent-text));
+}
+
+:root[data-theme='light'] .page-header .eyebrow::before {
+  display: inline-block;
+  width: 22px;
+  height: 3px;
+  margin-right: 8px;
+  vertical-align: 3px;
+  background: var(--page-rule, linear-gradient(90deg, #4f46e5 0%, #db2777 100%));
+  border-radius: 999px;
+  content: '';
+}
+
+:root[data-theme='light'] .page--downloads > .page-header .badge {
+  color: var(--section-downloads-text);
+  background: var(--section-downloads-soft);
+  border-color: color-mix(in srgb, var(--section-downloads) 24%, var(--border));
+}
+
+:root[data-theme='light'] .page--history > .page-header .badge {
+  color: var(--section-history-text);
+  background: var(--section-history-soft);
+  border-color: color-mix(in srgb, var(--section-history) 24%, var(--border));
+}
+
+:root[data-theme='light'] .source-tabs,
+:root[data-theme='light'] .filter-tabs {
+  background: color-mix(in srgb, var(--surface-2) 80%, #fff);
+  border-color: var(--border);
+}
+
+:root[data-theme='light'] .source-tab:nth-child(1) {
+  --tab-accent: var(--engine-youtube);
+  --tab-soft: var(--engine-youtube-soft);
+  --tab-text: var(--engine-youtube-text);
+}
+
+:root[data-theme='light'] .source-tab:nth-child(2) {
+  --tab-accent: var(--engine-http);
+  --tab-soft: var(--engine-http-soft);
+  --tab-text: var(--engine-http-text);
+}
+
+:root[data-theme='light'] .source-tab:nth-child(3) {
+  --tab-accent: var(--engine-torrent);
+  --tab-soft: var(--engine-torrent-soft);
+  --tab-text: var(--engine-torrent-text);
+}
+
+:root[data-theme='light'] .source-tab--active {
+  color: var(--tab-text, var(--accent-text));
+  background: var(--tab-soft, var(--accent-soft));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tab-accent, var(--accent)) 20%, transparent);
+}
+
+:root[data-theme='light'] .page--torrents .filter-tab--active {
+  color: var(--section-torrents-text);
+  background: var(--section-torrents-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--section-torrents) 20%, transparent);
+}
+
+:root[data-theme='light'] .page--history .filter-tab[data-filter='all'].filter-tab--active {
+  color: var(--section-history-text);
+  background: var(--section-history-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--section-history) 20%, transparent);
+}
+
+:root[data-theme='light'] .page--history .filter-tab[data-filter='files'].filter-tab--active {
+  color: var(--engine-http-text);
+  background: var(--engine-http-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--engine-http) 20%, transparent);
+}
+
+:root[data-theme='light'] .page--history .filter-tab[data-filter='videos'].filter-tab--active {
+  color: var(--engine-youtube-text);
+  background: var(--engine-youtube-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--engine-youtube) 20%, transparent);
+}
+
+:root[data-theme='light'] .page--history .filter-tab[data-filter='torrents'].filter-tab--active {
+  color: var(--section-torrents-text);
+  background: var(--section-torrents-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--section-torrents) 20%, transparent);
+}
+
+:root[data-theme='light'] .button--primary {
+  background: linear-gradient(180deg, #5b52ee 0%, #4f46e5 56%, #463cd8 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 6px 16px rgba(79, 70, 229, 0.18);
+}
+
+:root[data-theme='light'] .button--primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #5047e5 0%, #4338ca 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 10px 22px rgba(79, 70, 229, 0.26);
+}
+
+:root[data-theme='light'] .empty-icon {
+  color: #ffffff;
+  background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 48%, #db2777 100%);
+  border-color: transparent;
+  box-shadow: 0 12px 26px rgba(79, 70, 229, 0.24);
+}
+
+:root[data-theme='light'] .progress-fill {
+  background: linear-gradient(90deg, #38bdf8 0%, #2563eb 56%, #4f46e5 100%);
+}
+
+:root[data-theme='light'] .page--downloads .download-panel {
+  background:
+    radial-gradient(80% 90% at 102% -10%, rgba(219, 39, 119, 0.07), transparent 58%),
+    radial-gradient(70% 90% at -10% -10%, rgba(2, 132, 199, 0.07), transparent 58%), var(--surface);
+}
+
+:root[data-theme='light'] .queue-rail-card {
+  position: relative;
+}
+
+:root[data-theme='light'] .queue-rail-card::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: linear-gradient(90deg, #2563eb 0%, #7c3aed 52%, #db2777 100%);
+  content: '';
+}
+
+:root[data-theme='light'] .job-row[data-engine='youtube'] .job-thumb {
+  color: var(--engine-youtube-text);
+  background: var(--engine-youtube-soft);
+  border-color: color-mix(in srgb, var(--engine-youtube) 22%, var(--border));
+}
+
+:root[data-theme='light'] .job-row[data-engine='http'] .job-thumb {
+  color: var(--engine-http-text);
+  background: var(--engine-http-soft);
+  border-color: color-mix(in srgb, var(--engine-http) 22%, var(--border));
+}
+
+:root[data-theme='light'] .job-row[data-engine='torrent'] .job-thumb {
+  color: var(--engine-torrent-text);
+  background: var(--engine-torrent-soft);
+  border-color: color-mix(in srgb, var(--engine-torrent) 22%, var(--border));
+}
+
+:root[data-theme='light'] .job-row[data-engine='youtube'] .job-engine {
+  color: var(--engine-youtube-text);
+}
+
+:root[data-theme='light'] .job-row[data-engine='http'] .job-engine {
+  color: var(--engine-http-text);
+}
+
+:root[data-theme='light'] .job-row[data-engine='torrent'] .job-engine {
+  color: var(--engine-torrent-text);
+}
+
+:root[data-theme='light'] .page--torrents .progress-fill {
+  background: linear-gradient(90deg, #0ea5e9 0%, #14b8a6 55%, #22c55e 100%);
+}
+
+:root[data-theme='light'] .torrents-search {
+  background: color-mix(in srgb, var(--surface-2) 72%, #fff);
+}
+
+:root[data-theme='light'] .torrent-list-item--selected,
+:root[data-theme='light'] .torrent-list-item--selected:hover {
+  background: linear-gradient(135deg, #e8fbf6 0%, #eef5ff 100%);
+  border-color: color-mix(in srgb, var(--section-torrents) 42%, var(--border));
+  box-shadow: inset 3px 0 0 var(--section-torrents);
+}
+
+:root[data-theme='light'] .torrent-list-item:hover {
+  background: #f6fafb;
+  border-color: #cfe7e2;
+}
+
+:root[data-theme='light'] .torrent-list-icon:hover {
+  color: var(--section-torrents-text);
+  background: var(--section-torrents-soft);
+  border-color: color-mix(in srgb, var(--section-torrents) 40%, var(--border));
+}
+
+:root[data-theme='light'] .torrent-detail {
+  position: relative;
+  background:
+    radial-gradient(90% 50% at 100% 0%, rgba(20, 184, 166, 0.08), transparent 55%), var(--surface);
+}
+
+:root[data-theme='light'] .torrent-detail::before {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 3;
+  height: 3px;
+  background: linear-gradient(90deg, #2563eb 0%, #14b8a6 36%, #f59e0b 68%, #db2777 100%);
+  content: '';
+}
+
+:root[data-theme='light'] .torrent-live-overview {
+  background:
+    radial-gradient(100% 140% at 0% 0%, rgba(37, 99, 235, 0.09), transparent 58%),
+    radial-gradient(100% 140% at 100% 100%, rgba(20, 184, 166, 0.12), transparent 58%), #f7fbfb;
+  border-color: #d9ece8;
+}
+
+:root[data-theme='light'] .torrent-progress-line > span {
+  color: var(--section-torrents-text);
+}
+
+:root[data-theme='light'] .page--torrents .button--secondary:hover:not(:disabled) {
+  background: #f0fbf8;
+  border-color: #c6e9e1;
+}
+
+:root[data-theme='light'] .torrent-limit-summary {
+  color: var(--section-torrents-text);
+  background: var(--section-torrents-soft);
+  border-color: color-mix(in srgb, var(--section-torrents) 20%, var(--border));
+}
+
+:root[data-theme='light'] .torrent-file-row--folder {
+  background: #f2faf7;
+}
+
+:root[data-theme='light'] .torrent-table-head {
+  color: #4b6b66;
+  background: #f2faf8;
+}
+
+:root[data-theme='light'] .priority-select--skip {
+  color: #667085;
+  background: #eef0f6;
+  border-color: transparent;
+}
+
+:root[data-theme='light'] .priority-select--low {
+  color: var(--warning);
+  background: var(--warning-soft);
+  border-color: transparent;
+}
+
+:root[data-theme='light'] .priority-select--normal {
+  color: var(--info);
+  background: var(--info-soft);
+  border-color: transparent;
+}
+
+:root[data-theme='light'] .priority-select--high {
+  color: var(--success);
+  background: var(--success-soft);
+  border-color: transparent;
+}
+
+:root[data-theme='light'] .priority-select--mixed {
+  color: var(--section-settings-text);
+  background: var(--section-settings-soft);
+  border-color: transparent;
+}
+
+:root[data-theme='light'] .speed-graph-canvas {
+  background: linear-gradient(180deg, #f7fbff 0%, #eefaf7 100%);
+  border-color: #dbe8f5;
+}
+
+:root[data-theme='light'] .speed-graph--compact .speed-graph-canvas {
+  background: transparent;
+  border-color: transparent;
+}
+
+:root[data-theme='light'] .speed-graph-area {
+  fill: #bfe5ff;
+  opacity: 0.62;
+}
+
+:root[data-theme='light'] .speed-graph-line--download {
+  stroke: #2563eb;
+  stroke-width: 1.8;
+}
+
+:root[data-theme='light'] .speed-graph-line--upload {
+  stroke: #f59e0b;
+}
+
+:root[data-theme='light'] .speed-graph-dot--download {
+  background: #2563eb;
+}
+
+:root[data-theme='light'] .speed-graph-dot--upload {
+  background: #f59e0b;
+}
+
+:root[data-theme='light'] .settings-card {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(90% 100% at 100% 0%, rgba(124, 92, 255, 0.06), transparent 55%), var(--surface);
+}
+
+:root[data-theme='light'] .settings-card[aria-labelledby='settings-downloads-title'] {
+  --settings-accent: var(--section-downloads);
+  --settings-text: var(--section-downloads-text);
+}
+
+:root[data-theme='light'] .settings-card[aria-labelledby='settings-torrents-title'] {
+  --settings-accent: var(--section-torrents);
+  --settings-text: var(--section-torrents-text);
+}
+
+:root[data-theme='light'] .settings-card[aria-labelledby='settings-appearance-title'] {
+  --settings-accent: var(--section-settings);
+  --settings-text: var(--section-settings-text);
+}
+
+:root[data-theme='light'] .settings-card[aria-labelledby='settings-diagnostics-title'] {
+  --settings-accent: var(--section-history);
+  --settings-text: var(--section-history-text);
+}
+
+:root[data-theme='light'] .settings-card[aria-labelledby='settings-about-title'] {
+  --settings-accent: var(--engine-youtube);
+  --settings-text: var(--engine-youtube-text);
+}
+
+:root[data-theme='light'] .settings-card::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    var(--settings-accent, var(--accent)) 0%,
+    color-mix(in srgb, var(--settings-accent, var(--accent)) 28%, #fff) 100%
+  );
+  content: '';
+}
+
+:root[data-theme='light'] .settings-card .card-heading .eyebrow {
+  color: var(--settings-text, var(--accent-text));
+}
+
+:root[data-theme='light'] .dialog-overlay {
+  background: color-mix(in srgb, var(--bg) 30%, rgba(18, 20, 42, 0.48));
+}
+
+:root[data-theme='light'] .boot-screen {
+  background:
+    radial-gradient(700px 420px at 50% 26%, rgba(124, 92, 255, 0.08), transparent 64%), var(--bg);
 }

@@ -16,7 +16,7 @@ export function createMainWindow(isDev: boolean, logger: Logger): BrowserWindow 
     show: false,
     title: 'NexFetch',
     icon: iconPath,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#070405' : '#FFF7F6',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#070405' : '#F6F7FC',
     autoHideMenuBar: process.platform !== 'darwin',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
