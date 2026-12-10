@@ -92,6 +92,27 @@ describe('settings service', () => {
     })
   })
 
+  it('migrates the removed Aurora light skin to Prism', () => {
+    const fixture = createFixture()
+    writeFileSync(
+      fixture.settingsFile,
+      JSON.stringify({
+        downloadDirectory: fixture.downloadDirectory,
+        maxConcurrentDownloads: 4,
+        lightSkin: 'aurora',
+      }),
+      'utf8',
+    )
+
+    const service = new SettingsService({
+      filePath: fixture.settingsFile,
+      defaultDownloadDirectory: fixture.downloadDirectory,
+    })
+
+    expect(service.get().lightSkin).toBe('prism')
+    expect(service.get().maxConcurrentDownloads).toBe(4)
+  })
+
   it('updates and persists a patch', () => {
     const fixture = createFixture()
     const service = new SettingsService({

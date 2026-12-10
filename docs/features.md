@@ -72,7 +72,7 @@ behind one queue, one history, and one persistence layer.
 ## Desktop experience
 
 - Persistent right-side activity queue and a sidebar active-download module.
-- System-aware light/dark themes with a quick sidebar toggle, plus four light palettes (Prism, Ember, Aurora, Velvet) selectable in Settings.
+- System-aware light/dark themes with a quick sidebar toggle, plus four light palettes (Prism, Ember, Citrus, Velvet) selectable in Settings.
 - Keyboard-accessible controls, visible focus, reduced-motion support, and
   status cues that do not rely on color alone.
 - Settings for downloads, transfer limits, torrent behaviour, appearance, and

@@ -13,7 +13,7 @@ param(
   [string]$Views = 'downloads:youtube,torrents,history,settings',
   [ValidateSet('dark', 'light')]
   [string]$Theme = 'dark',
-  [ValidateSet('prism', 'ember', 'aurora', 'velvet')]
+  [ValidateSet('prism', 'ember', 'citrus', 'velvet')]
   [string]$Skin = 'prism',
   [switch]$PausedDemo
 )

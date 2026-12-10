@@ -12,7 +12,7 @@ export const LIGHT_SKIN_OPTIONS: readonly LightSkinOption[] = [
   {
     id: 'prism',
     name: 'Prism',
-    description: 'Porcelain canvas, cool aurora, pastel colour coding.',
+    description: 'Porcelain canvas, cool light washes, pastel colour coding.',
   },
   {
     id: 'ember',
@@ -20,9 +20,9 @@ export const LIGHT_SKIN_OPTIONS: readonly LightSkinOption[] = [
     description: 'Warm ivory, espresso ink, saturated editorial accents.',
   },
   {
-    id: 'aurora',
-    name: 'Aurora',
-    description: 'Frosted glass floating over luminous colour fields.',
+    id: 'citrus',
+    name: 'Citrus',
+    description: 'Lemon canvas, lime actions, leaf-green rails.',
   },
   {
     id: 'velvet',
@@ -35,7 +35,7 @@ export const LIGHT_SKIN_OPTIONS: readonly LightSkinOption[] = [
 export const LIGHT_SKIN_CANVAS: Record<LightSkin, string> = {
   prism: '#f6f7fc',
   ember: '#fbf5ec',
-  aurora: '#eef1fb',
+  citrus: '#fffdf4',
   velvet: '#f5f3ef',
 }
 

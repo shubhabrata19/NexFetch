@@ -1,7 +1,11 @@
 import { z } from 'zod'
 
 export const themeSchema = z.enum(['system', 'light', 'dark'])
-export const lightSkinSchema = z.enum(['prism', 'ember', 'aurora', 'velvet'])
+export const lightSkinSchema = z.preprocess(
+  // "aurora" was removed in favour of Citrus. Keep old profiles portable.
+  (value) => (value === 'aurora' ? 'prism' : value),
+  z.enum(['prism', 'ember', 'citrus', 'velvet']),
+)
 export const torrentConnectionProfileSchema = z.enum(['balanced', 'high', 'maximum'])
 
 export const settingsSchema = z

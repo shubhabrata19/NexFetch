@@ -29,14 +29,14 @@ describe('theme resolution', () => {
     expect(appearanceBackground('light', 'ember', false)).toBe(LIGHT_SKIN_CANVAS.ember)
     expect(appearanceBackground('light', 'velvet', true)).toBe(LIGHT_SKIN_CANVAS.velvet)
     expect(appearanceBackground('dark', 'ember', false)).toBe(DARK_CANVAS)
-    expect(appearanceBackground('system', 'aurora', true)).toBe(DARK_CANVAS)
+    expect(appearanceBackground('system', 'citrus', true)).toBe(DARK_CANVAS)
   })
 
   it('exposes one labelled option per light skin', () => {
     expect(LIGHT_SKIN_OPTIONS.map((option) => option.id)).toEqual([
       'prism',
       'ember',
-      'aurora',
+      'citrus',
       'velvet',
     ])
     expect(lightSkinLabel('velvet')).toBe('Velvet')
