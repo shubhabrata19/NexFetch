@@ -8,6 +8,7 @@ interface SettingsPageProps {
   settings: Settings
   appInfo: AppInfo
   dependencies: DependencyStatus | null
+  resolvedTheme: 'light' | 'dark'
   rechecking: boolean
   onUpdate: (patch: SettingsPatch) => Promise<Settings | null>
   onChooseDirectory: () => Promise<void>
@@ -62,6 +63,7 @@ export function SettingsPage({
   settings,
   appInfo,
   dependencies,
+  resolvedTheme,
   rechecking,
   onUpdate,
   onChooseDirectory,
@@ -425,48 +427,50 @@ export function SettingsPage({
             </select>
           </div>
 
-          <div className="setting-row">
-            <div className="setting-label">
-              <span className="setting-name" id="setting-light-skin-label">
-                Light theme
-              </span>
-              <p>Pick the palette used whenever the app is light. Dark mode keeps its own look.</p>
-            </div>
-            <div className="setting-control setting-control--wide">
-              <div
-                className="skin-picker"
-                role="radiogroup"
-                aria-labelledby="setting-light-skin-label"
-              >
-                {LIGHT_SKIN_OPTIONS.map((option) => (
-                  <label
-                    key={option.id}
-                    className={`skin-option${
-                      settings.lightSkin === option.id ? ' skin-option--selected' : ''
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="light-skin"
-                      value={option.id}
-                      checked={settings.lightSkin === option.id}
-                      onChange={() => void applyPatch({ lightSkin: option.id })}
-                    />
-                    <span className={`skin-swatch skin-swatch--${option.id}`} aria-hidden="true">
-                      <span />
-                      <span />
-                      <span />
-                      <span />
-                    </span>
-                    <span className="skin-option-copy">
-                      <strong>{option.name}</strong>
-                      <small>{option.description}</small>
-                    </span>
-                  </label>
-                ))}
+          {resolvedTheme === 'light' ? (
+            <div className="setting-row">
+              <div className="setting-label">
+                <span className="setting-name" id="setting-light-skin-label">
+                  Light theme
+                </span>
+                <p>Pick the palette used whenever the app is light. Dark mode keeps its own look.</p>
+              </div>
+              <div className="setting-control setting-control--wide">
+                <div
+                  className="skin-picker"
+                  role="radiogroup"
+                  aria-labelledby="setting-light-skin-label"
+                >
+                  {LIGHT_SKIN_OPTIONS.map((option) => (
+                    <label
+                      key={option.id}
+                      className={`skin-option${
+                        settings.lightSkin === option.id ? ' skin-option--selected' : ''
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="light-skin"
+                        value={option.id}
+                        checked={settings.lightSkin === option.id}
+                        onChange={() => void applyPatch({ lightSkin: option.id })}
+                      />
+                      <span className={`skin-swatch skin-swatch--${option.id}`} aria-hidden="true">
+                        <span />
+                        <span />
+                        <span />
+                        <span />
+                      </span>
+                      <span className="skin-option-copy">
+                        <strong>{option.name}</strong>
+                        <small>{option.description}</small>
+                      </span>
+                    </label>
+                  ))}
+                </div>
               </div>
             </div>
-          </div>
+          ) : null}
         </section>
 
         <section className="card settings-card" aria-labelledby="settings-diagnostics-title">

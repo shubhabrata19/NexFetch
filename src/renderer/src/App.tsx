@@ -726,6 +726,7 @@ export default function App() {
             settings={settings}
             appInfo={info}
             dependencies={dependencies}
+            resolvedTheme={resolvedTheme}
             rechecking={rechecking}
             onUpdate={updateSettings}
             onChooseDirectory={chooseDirectory}
