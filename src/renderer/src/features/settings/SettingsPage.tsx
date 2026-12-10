@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { AppInfo, DependencyStatus, Settings, SettingsPatch } from '@shared/ipc/contracts'
+import { LIGHT_SKIN_OPTIONS } from '@shared/theme'
 import { DependencyList } from '../../components/DependencyList'
 import { Icon } from '../../components/Icon'
 
@@ -422,6 +423,49 @@ export function SettingsPage({
               <option value="light">Light</option>
               <option value="dark">Dark</option>
             </select>
+          </div>
+
+          <div className="setting-row">
+            <div className="setting-label">
+              <span className="setting-name" id="setting-light-skin-label">
+                Light theme
+              </span>
+              <p>Pick the palette used whenever the app is light. Dark mode keeps its own look.</p>
+            </div>
+            <div className="setting-control setting-control--wide">
+              <div
+                className="skin-picker"
+                role="radiogroup"
+                aria-labelledby="setting-light-skin-label"
+              >
+                {LIGHT_SKIN_OPTIONS.map((option) => (
+                  <label
+                    key={option.id}
+                    className={`skin-option${
+                      settings.lightSkin === option.id ? ' skin-option--selected' : ''
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="light-skin"
+                      value={option.id}
+                      checked={settings.lightSkin === option.id}
+                      onChange={() => void applyPatch({ lightSkin: option.id })}
+                    />
+                    <span className={`skin-swatch skin-swatch--${option.id}`} aria-hidden="true">
+                      <span />
+                      <span />
+                      <span />
+                      <span />
+                    </span>
+                    <span className="skin-option-copy">
+                      <strong>{option.name}</strong>
+                      <small>{option.description}</small>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </div>
           </div>
         </section>
 

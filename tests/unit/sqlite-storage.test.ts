@@ -172,6 +172,7 @@ describe('SQLite storage', () => {
       concurrentFragments: 4,
       maxDownloadRateBytesPerSecond: 0,
       theme: 'dark',
+      lightSkin: 'prism',
     })
     expect(existsSync(legacySettings)).toBe(false)
     expect(readdirSync(directory).some((name) => name.startsWith('settings.json.migrated-'))).toBe(

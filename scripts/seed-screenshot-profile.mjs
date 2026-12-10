@@ -5,6 +5,7 @@
  *
  * Usage: node scripts/seed-screenshot-profile.mjs <profile-directory> [options]
  *   --theme dark|light   Theme stored in the seeded settings (default: dark)
+ *   --skin prism|ember|aurora|velvet  Light skin stored in the seeded settings
  *   --paused-demo        Add a paused multi-file torrent for design review
  */
 
@@ -16,7 +17,7 @@ import { DatabaseSync } from 'node:sqlite'
 const directory = process.argv[2]
 if (!directory) {
   console.error(
-    'Usage: node scripts/seed-screenshot-profile.mjs <profile-directory> [--theme dark|light] [--paused-demo]',
+    'Usage: node scripts/seed-screenshot-profile.mjs <profile-directory> [--theme dark|light] [--skin prism|ember|aurora|velvet] [--paused-demo]',
   )
   process.exit(1)
 }
@@ -27,6 +28,9 @@ const optionValue = (name, fallback) => {
   return index >= 0 && options[index + 1] ? options[index + 1] : fallback
 }
 const theme = optionValue('--theme', 'dark') === 'light' ? 'light' : 'dark'
+const skins = new Set(['prism', 'ember', 'aurora', 'velvet'])
+const requestedSkin = optionValue('--skin', 'prism')
+const lightSkin = skins.has(requestedSkin) ? requestedSkin : 'prism'
 const pausedDemo = options.includes('--paused-demo')
 
 mkdirSync(directory, { recursive: true })
@@ -100,6 +104,7 @@ const settings = {
   torrentSeedAfterComplete: false,
   resumeIncompleteDownloads: true,
   theme,
+  lightSkin,
 }
 
 database
