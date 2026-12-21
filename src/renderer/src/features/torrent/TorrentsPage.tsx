@@ -40,6 +40,7 @@ import {
   recordSpeedSamples,
 } from './speed-history'
 import { TorrentFileTree, allFolderKeys } from './TorrentFileTree'
+import { buildTorrentCardModel } from './torrent-card'
 
 interface TorrentsPageProps {
   settings: Settings
@@ -206,7 +207,7 @@ function peerLabel(peer: TorrentPeerEntry): string {
   return peer.seed ? 'Seed' : 'Peer'
 }
 
-function TorrentStatus({ job }: { job: DownloadJob }) {
+function TorrentStatus({ job, pulse = false }: { job: DownloadJob; pulse?: boolean }) {
   const status = job.status
   const tone =
     status === 'completed'
@@ -218,7 +219,14 @@ function TorrentStatus({ job }: { job: DownloadJob }) {
           : status === 'setup' || status === 'paused' || status === 'cancelled'
             ? 'badge--neutral'
             : 'badge--accent'
-  return <span className={`badge ${tone}`}>{STATUS_LABELS[status] ?? status}</span>
+  return (
+    <span className={`badge ${tone}`}>
+      {pulse ? (
+        <span className="torrent-card-status-dot torrent-card-status-dot--pulse" aria-hidden="true" />
+      ) : null}
+      {STATUS_LABELS[status] ?? status}
+    </span>
+  )
 }
 
 function TorrentListItem({
@@ -237,130 +245,105 @@ function TorrentListItem({
   onClose: () => void
 }) {
   const details = torrentDetails(job)
-  const percent = job.progress.percent
-  const canPause =
-    job.status === 'queued' ||
-    job.status === 'resolving' ||
-    job.status === 'downloading' ||
-    job.status === 'seeding'
-  const canResume = job.status === 'paused'
-  const canCloseLookup = job.status === 'metadata'
+  const model = buildTorrentCardModel(job, details)
+  const toggleLabel = model.toggle === 'resume' ? 'Resume' : 'Pause'
+  const toggleTitle = `${toggleLabel} ${job.title}`
+  const closePresentation =
+    model.close === 'cancel-lookup'
+      ? {
+          label: 'Cancel lookup',
+          icon: 'x' as const,
+          title: `Cancel metadata lookup for ${job.title}`,
+        }
+      : model.close === 'discard-setup'
+        ? {
+            label: 'Discard setup',
+            icon: 'trash' as const,
+            title: `Discard setup for ${job.title}`,
+          }
+        : { label: 'Remove', icon: 'trash' as const, title: `Remove ${job.title}` }
+
   return (
     <div
-      className={`torrent-list-item${selected ? ' torrent-list-item--selected' : ''}`}
+      className={`torrent-card${selected ? ' torrent-card--selected' : ''}`}
       aria-current={selected ? 'true' : undefined}
     >
-      <button type="button" className="torrent-list-main" onClick={onSelect}>
-        <div className="torrent-list-top">
-          <span className="torrent-list-title" title={job.title}>
-            {job.title}
+      <button type="button" className="torrent-card-main" onClick={onSelect}>
+        <span className="torrent-card-title" title={job.title}>
+          {job.title}
+        </span>
+        <span className="torrent-card-status-row">
+          <TorrentStatus job={job} pulse={job.status === 'downloading'} />
+        </span>
+        {model.progress.kind !== 'none' ? (
+          <span className="torrent-card-progress-row">
+            <span
+              className={`progress-track progress-track--compact torrent-card-progress torrent-card-progress--${model.progress.tone}${model.progress.kind === 'indeterminate' ? ' progress-track--indeterminate' : ''}`}
+            >
+              <span
+                className="progress-fill"
+                style={
+                  model.progress.kind === 'determinate'
+                    ? { width: `${model.progress.percent ?? 0}%` }
+                    : undefined
+                }
+              />
+            </span>
+            {model.progress.kind === 'determinate' && model.progress.percent !== null ? (
+              <span className="torrent-card-percent">
+                {Math.round(model.progress.percent)}%
+              </span>
+            ) : null}
           </span>
-          <TorrentStatus job={job} />
-        </div>
-        {isMetadataJob(job) ? (
-          <>
-            <div className="progress-track progress-track--compact progress-track--indeterminate">
-              <span className="progress-fill" />
-            </div>
-            <div className="torrent-list-meta">
-              <span>{details?.lookup?.phase === 'queued' ? 'Waiting…' : 'Finding peers…'}</span>
-              <span>{formatElapsed(details?.lookup?.elapsedMs ?? 0)}</span>
-              <span>{details?.lookup?.peers ?? 0} peers</span>
-              <span>{details?.lookup?.dhtNodes ?? '—'} DHT</span>
-            </div>
-          </>
-        ) : isSetupJob(job) ? (
-          <div className="torrent-list-meta">
-            <span>
-              {formatBytes(
-                job.progress.totalBytes ??
-                  details?.files.reduce((sum, file) => sum + file.sizeBytes, 0) ??
-                  0,
-              )}
-            </span>
-            <span>
-              {details?.files.length ?? 0} {(details?.files.length ?? 0) === 1 ? 'file' : 'files'}
-            </span>
-          </div>
-        ) : isMetadataLookupJob(job) ? (
-          <div className="torrent-list-meta">
-            <span>
-              {job.status === 'cancelled'
-                ? 'Lookup cancelled'
-                : job.error?.code === 'TORRENT_NO_PEERS'
-                  ? 'No metadata found'
-                  : 'Lookup failed'}
-            </span>
-            <span>{details?.lookup?.dhtNodes ?? '—'} DHT</span>
-          </div>
-        ) : job.status === 'seeding' ? (
-          <div className="torrent-list-meta">
-            <span>
-              ↑ {job.progress.bytesPerSecond ? formatSpeed(job.progress.bytesPerSecond) : '—'}
-            </span>
-            <span>
-              {details?.ratio !== null && details?.ratio !== undefined
-                ? `ratio ${details.ratio.toFixed(2)}`
-                : 'ratio —'}
-            </span>
-          </div>
-        ) : isCompletedJob(job) ? (
-          <div className="torrent-list-meta">
-            <span>{formatBytes(job.progress.totalBytes ?? 0)}</span>
-            <span>
-              {job.status === 'completed' ? 'Verified pieces' : STATUS_LABELS[job.status]}
-            </span>
-          </div>
-        ) : (
-          <>
-            <div className="progress-track progress-track--compact">
-              <span className="progress-fill" style={{ width: `${percent ?? 0}%` }} />
-            </div>
-            <div className="torrent-list-meta">
-              <span>{percent === null ? '—' : `${Math.round(percent)}%`}</span>
-              <span>
-                ↓ {job.progress.bytesPerSecond ? formatSpeed(job.progress.bytesPerSecond) : '—'}
-              </span>
-              <span>
-                S {details?.seedsConnected ?? '—'} ({details?.seedsAvailable ?? '—'})
-              </span>
-            </div>
-          </>
-        )}
-      </button>
-      <div className="torrent-list-actions">
-        {canResume ? (
-          <button
-            type="button"
-            className="torrent-list-icon"
-            onClick={onResume}
-            title={`Resume ${job.title}`}
-            aria-label={`Resume ${job.title}`}
-          >
-            <Icon name="play" size={13} />
-          </button>
         ) : null}
-        {canPause ? (
+        {model.context ? (
+          <span className="torrent-card-context">
+            <span className="torrent-card-context-left">{model.context.left}</span>
+            {model.context.right ? (
+              <span className="torrent-card-context-right">{model.context.right}</span>
+            ) : null}
+          </span>
+        ) : null}
+        {model.metrics.length > 0 ? (
+          <span
+            className={`torrent-card-metrics${model.metrics.length === 1 ? ' torrent-card-metrics--single' : ''}`}
+          >
+            {model.metrics.map((metric) => (
+              <span className="torrent-card-metric" key={metric.label} title={metric.title}>
+                <span className="torrent-card-metric-label">{metric.label}</span>
+                <span className="torrent-card-metric-value">{metric.value}</span>
+              </span>
+            ))}
+          </span>
+        ) : null}
+        {model.note ? (
+          <span className={`torrent-card-note torrent-card-note--${model.note.tone}`}>
+            {model.note.text}
+          </span>
+        ) : null}
+      </button>
+      <div className="torrent-card-actions">
+        {model.toggle ? (
           <button
             type="button"
-            className="torrent-list-icon"
-            onClick={onPause}
-            title={`Pause ${job.title}`}
-            aria-label={`Pause ${job.title}`}
+            className="torrent-card-action torrent-card-action--neutral"
+            onClick={model.toggle === 'resume' ? onResume : onPause}
+            title={toggleTitle}
+            aria-label={toggleTitle}
           >
-            <Icon name="pause" size={13} />
+            <Icon name={model.toggle === 'resume' ? 'play' : 'pause'} size={14} />
+            {toggleLabel}
           </button>
         ) : null}
         <button
           type="button"
-          className="torrent-list-icon torrent-list-icon--danger"
+          className="torrent-card-action torrent-card-action--danger"
           onClick={onClose}
-          title={canCloseLookup ? `Cancel metadata lookup for ${job.title}` : `Close ${job.title}`}
-          aria-label={
-            canCloseLookup ? `Cancel metadata lookup for ${job.title}` : `Close ${job.title}`
-          }
+          title={closePresentation.title}
+          aria-label={closePresentation.title}
         >
-          <Icon name="x" size={13} />
+          <Icon name={closePresentation.icon} size={14} />
+          {closePresentation.label}
         </button>
       </div>
     </div>

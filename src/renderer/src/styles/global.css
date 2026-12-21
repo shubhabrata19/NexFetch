@@ -3530,39 +3530,40 @@ body:has(.page--torrents) .toast {
   justify-content: space-between;
 }
 
-.torrent-list-item {
+.torrent-card {
   display: flex;
   flex-direction: column;
   width: 100%;
-  gap: 7px;
-  padding: 11px 10px;
-  margin-bottom: 7px;
+  gap: 9px;
+  padding: 12px;
+  margin-bottom: 8px;
   color: var(--text);
-  text-align: left;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
+  border-radius: var(--radius-md);
   transition:
     border-color var(--motion-fast) var(--ease-standard),
-    background var(--motion-fast) var(--ease-standard);
+    background var(--motion-fast) var(--ease-standard),
+    box-shadow var(--motion-fast) var(--ease-standard);
 }
 
-.torrent-list-item:hover {
+.torrent-card:hover {
   background: var(--surface-2);
   border-color: var(--border-strong);
 }
 
-.torrent-list-item--selected {
-  background: var(--accent-soft);
+.torrent-card--selected,
+.torrent-card--selected:hover {
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface));
   border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
-.torrent-list-main {
+.torrent-card-main {
   display: flex;
   flex-direction: column;
   width: 100%;
-  gap: 7px;
+  gap: 8px;
   padding: 0;
   color: inherit;
   font: inherit;
@@ -3572,28 +3573,196 @@ body:has(.page--torrents) .toast {
   cursor: pointer;
 }
 
-.torrent-list-main:focus-visible {
+.torrent-card-main:focus-visible {
   outline: 2px solid var(--focus);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-
-.torrent-list-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 4px;
-}
-
-.torrent-list-icon {
-  display: grid;
-  width: 26px;
-  height: 24px;
-  padding: 0;
-  color: var(--muted);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
+  outline-offset: 3px;
   border-radius: 6px;
-  place-items: center;
+}
+
+.torrent-card-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.38;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.torrent-card-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 19px;
+}
+
+.torrent-card-status-row .badge {
+  padding: 4px 8px;
+  font-size: 10.5px;
+}
+
+.torrent-card-status-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  background: currentColor;
+  border-radius: 50%;
+}
+
+.torrent-card-status-dot--pulse {
+  animation: status-pulse 1.8s ease-in-out infinite;
+}
+
+.torrent-card-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.page--torrents .torrent-card-progress.progress-track {
+  flex: 1;
+  height: 6px;
+  margin: 0;
+  background: var(--surface-3);
+}
+
+.page--torrents .torrent-card-progress--accent .progress-fill {
+  background: var(--skin-progress-torrent, var(--accent));
+}
+
+.page--torrents .torrent-card-progress--success .progress-fill {
+  background: var(--success);
+}
+
+.page--torrents .torrent-card-progress--danger .progress-fill {
+  background: var(--danger);
+}
+
+.page--torrents .torrent-card-progress--neutral .progress-fill {
+  background: var(--muted);
+}
+
+.torrent-card-percent {
+  flex: 0 0 auto;
+  min-width: 30px;
+  color: var(--text);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  text-align: right;
+}
+
+.torrent-card-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 10px;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+
+.torrent-card-context-left {
+  color: color-mix(in srgb, var(--text) 78%, var(--muted));
+  font-weight: 600;
+}
+
+.torrent-card-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.torrent-card-metrics--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.torrent-card-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 6px 8px;
+  background: color-mix(in srgb, var(--surface-2) 78%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
+  border-radius: 7px;
+}
+
+.torrent-card--selected .torrent-card-metric {
+  background: color-mix(in srgb, var(--surface) 62%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 18%, var(--border));
+}
+
+.torrent-card-metric-label {
+  color: var(--muted);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.torrent-card-metric-value {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.torrent-card-note {
+  display: -webkit-box;
+  overflow: hidden;
+  padding: 6px 8px;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  background: var(--surface-2);
+  border-radius: 7px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.torrent-card-note--danger {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.torrent-card-actions {
+  display: flex;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.torrent-card-action {
+  display: inline-flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 10px;
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+  border: 1px solid var(--border);
+  border-radius: 8px;
   cursor: pointer;
   transition:
     color var(--motion-fast) var(--ease-standard),
@@ -3601,39 +3770,31 @@ body:has(.page--torrents) .toast {
     background var(--motion-fast) var(--ease-standard);
 }
 
-.torrent-list-icon:hover {
+.torrent-card-action:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.torrent-card-action--neutral {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.torrent-card-action--neutral:hover {
   color: var(--accent-text);
   background: var(--accent-soft);
   border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
 }
 
-.torrent-list-icon--danger:hover {
+.torrent-card-action--danger {
   color: var(--danger);
+  background: color-mix(in srgb, var(--danger-soft) 78%, var(--surface));
+  border-color: color-mix(in srgb, var(--danger) 30%, var(--border));
+}
+
+.torrent-card-action--danger:hover {
   background: var(--danger-soft);
-  border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
-}
-
-.torrent-list-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.torrent-list-title {
-  overflow: hidden;
-  font-size: 12.5px;
-  font-weight: 650;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.torrent-list-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 9px;
-  color: var(--muted);
-  font-size: 10.5px;
+  border-color: var(--danger);
 }
 
 .job-torrent-stats {
@@ -5599,19 +5760,19 @@ body:has(.page--torrents) .toast {
   background: var(--skin-search-bg);
 }
 
-:root[data-theme='light'] .torrent-list-item--selected,
-:root[data-theme='light'] .torrent-list-item--selected:hover {
+:root[data-theme='light'] .torrent-card--selected,
+:root[data-theme='light'] .torrent-card--selected:hover {
   background: var(--skin-selected-bg);
   border-color: color-mix(in srgb, var(--section-torrents) 42%, var(--border));
   box-shadow: inset 3px 0 0 var(--section-torrents);
 }
 
-:root[data-theme='light'] .torrent-list-item:hover {
+:root[data-theme='light'] .torrent-card:hover {
   background: var(--skin-list-hover-bg);
   border-color: var(--skin-list-hover-border);
 }
 
-:root[data-theme='light'] .torrent-list-icon:hover {
+:root[data-theme='light'] .torrent-card-action--neutral:hover {
   color: var(--section-torrents-text);
   background: var(--section-torrents-soft);
   border-color: color-mix(in srgb, var(--section-torrents) 40%, var(--border));
