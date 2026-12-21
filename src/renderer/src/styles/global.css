@@ -3489,6 +3489,7 @@ body:has(.page--torrents) .toast {
   min-height: 0;
   padding-right: 2px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   scrollbar-color: var(--border) transparent;
 }
 
@@ -3727,6 +3728,7 @@ body:has(.page--torrents) .toast {
   padding: 18px 22px 22px;
   overflow-x: hidden;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   scrollbar-color: var(--border) transparent;
 }
 
@@ -4115,6 +4117,7 @@ body:has(.page--torrents) .toast {
   max-height: 330px;
   overflow-x: hidden;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   scrollbar-color: var(--border) transparent;
