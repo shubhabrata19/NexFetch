@@ -69,13 +69,24 @@ details.
   derived from a host-validated input.
 - Magnet URIs are parsed locally. Only the canonical info hash, a sanitized
   display name, and scheme-filtered trackers cross the process boundary; the
-  helper rejects trackers that resolve to private or local hosts.
+  helper rejects trackers that resolve to private/local hosts, IPv4-mapped IPv6
+  and NAT64/6to4/Teredo addresses, fails closed on DNS errors, and applies the
+  same ranges to the libtorrent IP filter. DHT-resolved metadata is validated
+  and sanitized before it is cached or previewed.
 - The torrent helper is spawned by the main process and communicates over
-  stdin/stdout only. It has no sockets, HTTP API, or web UI.
+  stdin/stdout only. It has no sockets, HTTP API, or web UI. Every helper
+  response and event is runtime-validated with Zod schemas before use.
 - Bundled yt-dlp/FFmpeg/ffprobe binaries are pinned in
   [`resources/binaries.manifest.json`](../resources/binaries.manifest.json),
   verified during fetch, and re-hashed at startup. The locally built torrent
-  helper is presence-checked but not hash-pinned.
+  helper is hashed into a generated manifest during packaging
+  (`scripts/before-pack.cjs`); packaged builds require a verified pin for every
+  bundled tool and never fall back to PATH or development overrides.
+- HTTP downloads validate every redirect hop and block loopback/private/
+  link-local/transition addresses unless the user approves that host for the
+  session through a native dialog; connections are pinned to the validated DNS
+  result. Renderer-supplied destinations and `.torrent` paths must come from
+  native pickers or approved roots.
 
 ## Persistence
 

@@ -8,7 +8,7 @@ function buildContentSecurityPolicy(isDev: boolean): string {
     "default-src 'self'",
     `script-src ${scriptSources}`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: https://i.ytimg.com https://img.youtube.com",
+    "img-src 'self' data: https://i.ytimg.com https://img.youtube.com https://yt3.ggpht.com https://yt3.googleusercontent.com",
     "font-src 'self' data:",
     `connect-src ${connectSources}`,
     "media-src 'none'",

@@ -67,22 +67,27 @@ export async function previewHttp(
     url: url.href,
     signal: ctx.signal,
     timeoutMs: 30_000,
+    networkGuard: ctx.networkGuard,
   })
 
   let response = head.response
   let finalUrl = head.finalUrl
+  let release = head.release
 
   if (!hasUsableHead(response)) {
     await cancelBody(response)
+    await release()
     const ranged = await requestFollowingRedirects({
       method: 'GET',
       url: url.href,
       signal: ctx.signal,
       timeoutMs: 30_000,
       headers: { Range: 'bytes=0-0' },
+      networkGuard: ctx.networkGuard,
     })
     response = ranged.response
     finalUrl = ranged.finalUrl
+    release = ranged.release
   }
 
   try {
@@ -144,6 +149,7 @@ export async function previewHttp(
     }
   } finally {
     await cancelBody(response)
+    await release()
   }
 }
 

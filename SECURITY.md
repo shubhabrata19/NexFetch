@@ -7,8 +7,8 @@ released minor version.
 
 | Version | Supported |
 | ------- | --------- |
-| 0.5.x   | Yes       |
-| < 0.5   | No        |
+| 0.9.x   | Yes       |
+| < 0.9   | No        |
 
 ## Reporting a vulnerability
 
@@ -61,11 +61,24 @@ NexFetch is a local-only desktop application:
   BitTorrent metadata, and magnet URIs as untrusted input.
 - Pinned media tools (yt-dlp, FFmpeg, ffprobe) are SHA-256 verified against
   `resources/binaries.manifest.json`; a modified binary is refused. The locally
-  built torrent helper is presence-checked but not hash-pinned because its
-  PyInstaller build is not reproducible enough for a stable hash.
+  built torrent helper is hashed into a generated manifest during packaging
+  (`scripts/before-pack.cjs`); packaged builds require every bundled binary to
+  be pinned and verified, and never fall back to PATH or development overrides.
+  Source checkouts may still run locally built or development-provided tools.
+- Folder and `.torrent` inputs come from native pickers (or match the configured
+  download directory / existing jobs). Arbitrary renderer-supplied paths, device
+  namespaces, and unapproved UNC paths are rejected.
 - Downloads are confined to a user-selected destination and output paths are
-  re-validated before use.
-- Child processes are spawned without a shell and with a restricted environment.
+  re-validated before use. Multi-file torrent payloads stay inside the selected
+  destination folder; torrent paths reject traversal, reserved names, control
+  characters, and Unicode format/bidirectional overrides.
+- HTTP requests to loopback, private, link-local/metadata, IPv4-mapped, and
+  IPv6 transition addresses require explicit confirmation per host and session.
+  Every redirect hop is re-validated and the connection is pinned to the
+  resolved addresses. Torrent trackers and peers use the same non-public
+  address policy plus the libtorrent IP filter (including IPv4-mapped IPv6).
+- Torrent helper output is runtime-validated before use. Child processes are
+  spawned without a shell and with a restricted environment.
 
 ## Safe harbor
 
@@ -92,3 +105,7 @@ stay enabled:
   notes, until code signing and notarization are available.
 - GitHub Actions are pinned by commit SHA. Update them through reviewed
   Dependabot pull requests, not floating tags.
+- Release tags must point to a commit reachable from `main`; the release
+  workflow publishes build provenance attestations for the installer and
+  checksum file, and CI plus the release workflow fail on high/critical
+  dependency advisories (`npm audit --audit-level=high`).

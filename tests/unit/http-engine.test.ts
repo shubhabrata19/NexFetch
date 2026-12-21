@@ -225,6 +225,52 @@ describe('HTTP engine', () => {
         'Content-Type': 'text/plain',
         'Content-Length': body.length,
         'Accept-Ranges': 'bytes',
+        ETag: '"v1"',
+      })
+      response.end(body)
+    })
+
+    const workspace = createWorkspace()
+    const { engine, selection } = await createSelection(url)
+    const data = selection.data as HttpResolvedSelection
+    writeFileSync(join(workspace, 'download.part'), body.subarray(0, 10))
+    writeFileSync(
+      join(workspace, 'resume.json'),
+      JSON.stringify({
+        version: 1,
+        url: data.url,
+        etag: '"v1"',
+        lastModified: null,
+        totalBytes: body.length,
+        contentType: 'text/plain',
+        updatedAt: new Date().toISOString(),
+      }),
+    )
+
+    const result = await engine.start(
+      fakeJob(),
+      runContext({
+        selection,
+        workspaceDir: workspace,
+        signal: new AbortController().signal,
+      }),
+    )
+
+    expect(await readFile(result.output.path)).toEqual(body)
+    expect(requests).toBe(3)
+  })
+
+  it('does not send a Range request without an ETag or Last-Modified validator', async () => {
+    const body = Buffer.from('partial data without a resume validator')
+    const rangedRequests: Array<string | undefined> = []
+    let requests = 0
+    const url = await startServer((request, response) => {
+      requests += 1
+      rangedRequests.push(request.headers.range)
+      response.writeHead(200, {
+        'Content-Type': 'text/plain',
+        'Content-Length': body.length,
+        'Accept-Ranges': 'bytes',
       })
       response.end(body)
     })
@@ -256,7 +302,8 @@ describe('HTTP engine', () => {
     )
 
     expect(await readFile(result.output.path)).toEqual(body)
-    expect(requests).toBe(3)
+    expect(requests).toBe(2)
+    expect(rangedRequests).toEqual([undefined, undefined])
   })
 
   it('uses the Content-Disposition filename and sanitizes it', async () => {

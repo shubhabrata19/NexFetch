@@ -42,7 +42,7 @@ describe('settings service', () => {
       maxDownloadRateBytesPerSecond: 0,
       maxUploadRateBytesPerSecond: 0,
       torrentConnectionProfile: 'high',
-      torrentNATMapping: true,
+      torrentNATMapping: false,
       torrentSeedAfterComplete: false,
       resumeIncompleteDownloads: true,
       theme: 'system',
@@ -84,12 +84,31 @@ describe('settings service', () => {
       maxDownloadRateBytesPerSecond: 0,
       maxUploadRateBytesPerSecond: 0,
       torrentConnectionProfile: 'high',
-      torrentNATMapping: true,
+      torrentNATMapping: false,
       torrentSeedAfterComplete: false,
       resumeIncompleteDownloads: true,
       theme: 'dark',
       lightSkin: 'prism',
     })
+  })
+
+  it('preserves an explicitly stored NAT mapping preference', () => {
+    const fixture = createFixture()
+    writeFileSync(
+      fixture.settingsFile,
+      JSON.stringify({
+        downloadDirectory: fixture.downloadDirectory,
+        torrentNATMapping: true,
+      }),
+      'utf8',
+    )
+
+    const service = new SettingsService({
+      filePath: fixture.settingsFile,
+      defaultDownloadDirectory: fixture.downloadDirectory,
+    })
+
+    expect(service.get().torrentNATMapping).toBe(true)
   })
 
   it('migrates the removed Aurora light skin to Prism', () => {

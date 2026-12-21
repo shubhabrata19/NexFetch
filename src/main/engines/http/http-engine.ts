@@ -90,6 +90,14 @@ function resumeStateMatches(state: ResumeState, selection: { url: string }): boo
   return state.url === selection.url
 }
 
+function hasResumeValidator(state: ResumeState | null): boolean {
+  return Boolean(
+    state &&
+      ((state.etag !== null && state.etag.length > 0) ||
+        (state.lastModified !== null && state.lastModified.length > 0)),
+  )
+}
+
 interface ProgressStreamOptions {
   initialBytes: number
   totalBytes: number | null
@@ -282,9 +290,11 @@ export class HttpEngine implements DownloadEngine {
       state = null
       offset = 0
     }
-    if (offset > 0 && !state) {
-      // A partial file without a validator cannot be resumed safely.
+    if (offset > 0 && (!state || !hasResumeValidator(state))) {
+      // A partial file without an ETag/Last-Modified validator cannot be
+      // resumed safely; start clean instead of mixing bytes across versions.
       await resetPartial(partPath, resumePath)
+      state = null
       offset = 0
     }
 
@@ -407,11 +417,13 @@ export class HttpEngine implements DownloadEngine {
         url: options.selection.url,
         signal: options.ctx.signal,
         headers,
+        networkGuard: options.ctx.networkGuard,
       })
       const response = request.response
 
       if (response.status === 416 && offset > 0) {
         await cancelBody(response)
+        await request.release()
         if (
           state?.totalBytes !== null &&
           state?.totalBytes !== undefined &&
@@ -427,6 +439,7 @@ export class HttpEngine implements DownloadEngine {
 
       if (!response.ok) {
         await cancelBody(response)
+        await request.release()
         throw mapHttpStatus(response.status, response.headers.get('retry-after'))
       }
 
@@ -434,6 +447,7 @@ export class HttpEngine implements DownloadEngine {
         response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() ?? null
       if (isHtml(contentType)) {
         await cancelBody(response)
+        await request.release()
         throw new DomainError(
           'UNSUPPORTED_SOURCE',
           'This link points to a web page, not a downloadable file.',
@@ -455,6 +469,7 @@ export class HttpEngine implements DownloadEngine {
           // The server ignored the range or the file changed. Restart cleanly
           // rather than appending bytes to the wrong file.
           await cancelBody(response)
+          await request.release()
           await resetPartial(options.partPath, options.resumePath)
           offset = 0
           state = null
@@ -500,6 +515,7 @@ export class HttpEngine implements DownloadEngine {
       const free = await freeBytes(options.ctx.workspaceDir)
       if (free !== null && totalBytes !== null && totalBytes - offset + DISK_MARGIN_BYTES > free) {
         await cancelBody(response)
+        await request.release()
         throw new DomainError(
           'DISK_FULL',
           'There is not enough free space for this download. Free some space and retry.',
@@ -510,6 +526,7 @@ export class HttpEngine implements DownloadEngine {
       const body = response.body
       if (!body) {
         await cancelBody(response)
+        await request.release()
         throw new DomainError('NETWORK_ERROR', 'The server returned an empty response.', true)
       }
 
@@ -544,6 +561,8 @@ export class HttpEngine implements DownloadEngine {
           'The connection ended before the file finished. Retry to resume.',
           true,
         )
+      } finally {
+        await request.release()
       }
 
       const downloadedBytes = progress.currentBytes()

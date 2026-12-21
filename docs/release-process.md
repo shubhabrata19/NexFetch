@@ -76,9 +76,14 @@ npm run verify:binaries -- --require-installed
 
 Expected output includes `yt-dlp: verified`, `ffmpeg: verified`,
 `ffprobe: verified`, and `torrent-helper: locally built (not hash-pinned)`. The
-helper is built locally because PyInstaller output is not reproducible enough
-for a stable published hash; its Python dependencies are pinned in
-`tools/torrent-helper/requirements.txt`.
+source manifest intentionally leaves the locally built helper unpinned because
+PyInstaller output is not reproducible enough for a stable committed hash. When
+`electron-builder` runs, the `beforePack` hook (`scripts/before-pack.cjs`) hashes
+the built helper and writes `build/binaries.manifest.json`, which is shipped as
+`binaries.manifest.json`. Packaged builds fail closed and refuse to run any
+bundled tool that lacks a verified pin; commit the helper hash only through the
+generated packaging output, never by editing the source manifest by hand. The
+helper's Python dependencies are pinned in `tools/torrent-helper/requirements.txt`.
 
 ## 4. Build the application and installer
 
@@ -99,7 +104,10 @@ release/v0.6.0/win-unpacked/NexFetch.exe
 ```
 
 `electron-builder` reports that signing is skipped — expected. Do not attach the
-`win-unpacked` folder to the release.
+`win-unpacked` folder to the release. The release workflow publishes GitHub
+build provenance attestations for the installer and `SHA256SUMS.txt`; keep
+`id-token: write` and `attestations: write` scoped to the release job, and only
+tag commits that are reachable from `main`.
 
 ## 5. Smoke test the packaged build
 

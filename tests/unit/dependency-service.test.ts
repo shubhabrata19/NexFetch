@@ -115,6 +115,91 @@ describe('dependency service integrity', () => {
     expect(service.resolveExecutable('ffmpeg')).toEqual({ path, source: 'bundled' })
   })
 
+  it('strict mode refuses an unpinned binary in a packaged build', async () => {
+    const root = createRoot()
+    writeBinary(root, 'torrent-helper', 'locally built helper')
+    writeManifest(root, {
+      'torrent-helper': {
+        file: binaryFileName('nexfetch-torrent-helper'),
+        sha256: null,
+        note: 'Built locally by PyInstaller.',
+      },
+    })
+    const service = new DependencyService({
+      bundledRoot: root,
+      allowEnvOverrides: false,
+      requirePinnedBinaries: true,
+    })
+    await service.verifyIntegrity()
+
+    expect(service.resolveExecutable('torrent-helper')).toBeNull()
+    await expect(service.getStatus()).resolves.toMatchObject({
+      torrentHelper: { state: 'error' },
+    })
+  })
+
+  it('strict mode fails closed when the manifest is missing', () => {
+    const root = createRoot()
+    writeBinary(root, 'ffmpeg', 'binary without manifest')
+    const service = new DependencyService({
+      bundledRoot: root,
+      allowEnvOverrides: false,
+      requirePinnedBinaries: true,
+    })
+
+    expect(service.resolveExecutable('ffmpeg')).toBeNull()
+  })
+
+  it('strict mode does not fall back to binaries found on PATH', async () => {
+    const root = createRoot()
+    const pathDirectory = createRoot()
+    const expected = 'pinned yt-dlp binary'
+    writeManifest(root, {
+      'yt-dlp': {
+        file: binaryFileName('yt-dlp'),
+        sha256: sha256(expected),
+      },
+    })
+    const pathBinary = join(pathDirectory, binaryFileName('yt-dlp'))
+    writeFileSync(pathBinary, 'path yt-dlp binary')
+    chmodSync(pathBinary, 0o755)
+
+    const previousPath = process.env.PATH
+    process.env.PATH = pathDirectory
+    try {
+      const service = new DependencyService({
+        bundledRoot: root,
+        allowEnvOverrides: false,
+        requirePinnedBinaries: true,
+      })
+      await service.verifyIntegrity()
+
+      expect(service.resolveExecutable('yt-dlp')).toBeNull()
+    } finally {
+      process.env.PATH = previousPath
+    }
+  })
+
+  it('strict mode resolves a bundled binary whose SHA-256 matches the manifest', async () => {
+    const root = createRoot()
+    const content = 'pinned yt-dlp binary'
+    const path = writeBinary(root, 'yt-dlp', content)
+    writeManifest(root, {
+      'yt-dlp': {
+        file: binaryFileName('yt-dlp'),
+        sha256: sha256(content),
+      },
+    })
+    const service = new DependencyService({
+      bundledRoot: root,
+      allowEnvOverrides: false,
+      requirePinnedBinaries: true,
+    })
+    await service.verifyIntegrity()
+
+    expect(service.resolveExecutable('yt-dlp')).toEqual({ path, source: 'bundled' })
+  })
+
   it('re-verifies a repaired binary when integrity is rechecked', async () => {
     const root = createRoot()
     const expected = 'correct binary'

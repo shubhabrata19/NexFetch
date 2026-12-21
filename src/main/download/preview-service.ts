@@ -1,5 +1,5 @@
 import { DomainError } from '@shared/domain/errors'
-import type { EngineContext, EnginePreviewData } from '@shared/domain/engine'
+import type { EngineContext, EnginePreviewData, UrlNetworkGuard } from '@shared/domain/engine'
 import type { HttpPreview } from '@shared/domain/http'
 import type { TorrentPreview } from '@shared/domain/torrent'
 import type { YoutubePreview } from '@shared/domain/youtube'
@@ -53,6 +53,7 @@ export class PreviewService {
     private readonly cache: PreviewCache,
     private readonly dependencies: DependencyService,
     private readonly logger: Logger,
+    private readonly networkGuard?: UrlNetworkGuard,
   ) {}
 
   async preview(url: string, signal: AbortSignal): Promise<SourcePreviewEnvelope> {
@@ -65,6 +66,7 @@ export class PreviewService {
       signal,
       logger: this.logger,
       dependencies: this.dependencies,
+      ...(this.networkGuard ? { networkGuard: this.networkGuard } : {}),
     }
     const data = await resolved.engine.preview(resolved.source, context)
     return toPreviewEnvelope(data, this.cache.put(data))

@@ -152,6 +152,29 @@ describe('FileService.deleteTorrentFiles', () => {
     expect(existsSync(destination)).toBe(true)
   })
 
+  it('deletes multi-file payloads confined under a mismatched destination folder', async () => {
+    const service = new FileService()
+    const root = temporaryDirectory()
+    const downloads = join(root, 'downloads')
+    const destination = join(downloads, 'custom-folder')
+    await mkdir(join(destination, 'Sintel'), { recursive: true })
+    await writeFile(join(destination, 'Sintel', 'a.mkv'), 'video')
+    await writeFile(join(downloads, 'neighbour.txt'), 'keep me')
+
+    const job = torrentJob(
+      destination,
+      torrentDetails([{ path: 'Sintel/a.mkv' }, { path: 'Sintel/b.srt' }]),
+    )
+
+    const result = await service.deleteTorrentFiles(job)
+
+    expect(result.deletedFiles).toBe(1)
+    expect(result.failures).toEqual([])
+    expect(existsSync(join(destination, 'Sintel', 'a.mkv'))).toBe(false)
+    expect(existsSync(join(downloads, 'neighbour.txt'))).toBe(true)
+    expect(existsSync(downloads)).toBe(true)
+  })
+
   it('never deletes payload entries that escape the save root', async () => {
     const service = new FileService()
     const root = temporaryDirectory()

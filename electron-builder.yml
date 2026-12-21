@@ -4,6 +4,7 @@ copyright: Copyright © 2026 Shubhabrata Ghosh
 directories:
   buildResources: build
   output: release
+beforePack: ./scripts/before-pack.cjs
 files:
   - out/**/*
   - package.json
@@ -16,7 +17,7 @@ extraResources:
     to: assets
     filter:
       - nexfetch_icon.png
-  - from: resources/binaries.manifest.json
+  - from: build/binaries.manifest.json
     to: binaries.manifest.json
 asar: true
 npmRebuild: false

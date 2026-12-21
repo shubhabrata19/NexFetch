@@ -1,4 +1,6 @@
+import { fetch as undiciFetch, type Dispatcher } from 'undici'
 import { DomainError } from '@shared/domain/errors'
+import type { UrlNetworkGuard } from '@shared/domain/engine'
 import { parseHttpUrl } from './http-url'
 
 export interface HttpRequestOptions {
@@ -8,12 +10,16 @@ export interface HttpRequestOptions {
   headers?: Record<string, string>
   timeoutMs?: number
   maxRedirects?: number
+  /** Validates and pins every hop of the request before it is contacted. */
+  networkGuard?: UrlNetworkGuard
 }
 
 export interface HttpRequestResult {
   response: Response
   finalUrl: URL
   redirects: number
+  /** Releases the per-request connection pin after the body is finished. */
+  release: () => Promise<void>
 }
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
@@ -40,20 +46,39 @@ export async function requestFollowingRedirects(
 
   let currentUrl = parseHttpUrl(options.url)
   for (let redirects = 0; redirects <= maxRedirects; redirects += 1) {
+    const pin = options.networkGuard ? await options.networkGuard.authorize(currentUrl) : null
+    let released = false
+    const release = async (): Promise<void> => {
+      if (released) return
+      released = true
+      if (!pin) return
+      try {
+        await pin.release()
+      } catch {
+        // Releasing a connection pin must never mask the request outcome.
+      }
+    }
+
     let response: Response
     try {
-      response = await fetch(currentUrl.href, {
+      const init: Record<string, unknown> = {
         method: options.method,
         redirect: 'manual',
         signal,
         headers: {
           Accept: '*/*',
           'Accept-Encoding': 'identity',
-          'User-Agent': 'NexFetch/0.4',
+          'User-Agent': 'NexFetch/1.0',
           ...options.headers,
         },
-      })
+      }
+      if (pin) init.dispatcher = pin.dispatcher as Dispatcher
+      response = (await undiciFetch(
+        currentUrl.href,
+        init as unknown as Parameters<typeof undiciFetch>[1],
+      )) as unknown as Response
     } catch (error) {
+      await release()
       if (options.signal.aborted) {
         throw new DomainError('CANCELLED', 'The request was cancelled.')
       }
@@ -74,14 +99,16 @@ export async function requestFollowingRedirects(
     if (REDIRECT_STATUSES.has(response.status)) {
       const location = response.headers.get('location')
       if (!location) {
-        return { response, finalUrl: currentUrl, redirects }
+        return { response, finalUrl: currentUrl, redirects, release }
       }
       if (redirects >= maxRedirects) {
         await cancelBody(response)
+        await release()
         throw new DomainError('NETWORK_ERROR', 'The link redirected too many times.')
       }
 
       await cancelBody(response)
+      await release()
       try {
         currentUrl = parseHttpUrl(new URL(location, currentUrl).href)
       } catch (error) {
@@ -91,7 +118,7 @@ export async function requestFollowingRedirects(
       continue
     }
 
-    return { response, finalUrl: currentUrl, redirects }
+    return { response, finalUrl: currentUrl, redirects, release }
   }
 
   throw new DomainError('NETWORK_ERROR', 'The link redirected too many times.')

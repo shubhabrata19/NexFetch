@@ -31,6 +31,7 @@ import sys
 import tempfile
 import threading
 import time
+import unicodedata
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
@@ -57,7 +58,6 @@ MAX_PEERS_REPORTED = 120
 UPDATE_INTERVAL_SECONDS = 0.75
 RESOLVE_TIMEOUT_SECONDS = 180
 MAX_BENCODE_DEPTH = 64
-_tracker_safety_cache: Dict[str, bool] = {}
 EXECUTABLE_EXTENSIONS = {
     ".exe",
     ".msi",
@@ -71,6 +71,27 @@ EXECUTABLE_EXTENSIONS = {
     ".ps1",
     ".vbs",
     ".js",
+    ".hta",
+    ".wsf",
+    ".wsh",
+    ".msc",
+    ".lnk",
+    ".url",
+    ".reg",
+    ".dll",
+    ".chm",
+    ".docm",
+    ".dotm",
+    ".xlsm",
+    ".xltm",
+    ".pptm",
+    ".potm",
+    ".ppam",
+    ".xlam",
+    ".iso",
+    ".img",
+    ".vhd",
+    ".vhdx",
 }
 WINDOWS_RESERVED_NAMES = {
     "con",
@@ -89,9 +110,16 @@ PRIVATE_NETWORKS = [
     ipaddress.ip_network("172.16.0.0/12"),
     ipaddress.ip_network("192.0.0.0/24"),
     ipaddress.ip_network("192.168.0.0/16"),
+    ipaddress.ip_network("198.18.0.0/15"),
     ipaddress.ip_network("224.0.0.0/4"),
     ipaddress.ip_network("240.0.0.0/4"),
+    ipaddress.ip_network("::/128"),
     ipaddress.ip_network("::1/128"),
+    ipaddress.ip_network("::ffff:0:0/96"),
+    ipaddress.ip_network("64:ff9b::/96"),
+    ipaddress.ip_network("64:ff9b:1::/48"),
+    ipaddress.ip_network("2001:db8::/32"),
+    ipaddress.ip_network("2002::/16"),
     ipaddress.ip_network("fc00::/7"),
     ipaddress.ip_network("fe80::/10"),
     ipaddress.ip_network("ff00::/8"),
@@ -147,10 +175,20 @@ def as_bool(value: Any, default: bool = False) -> bool:
     return value if isinstance(value, bool) else default
 
 
+def strip_unsafe_unicode(value: str) -> str:
+    """Remove control characters (C0/DEL/C1) and Unicode format characters
+    such as bidirectional overrides from untrusted display/storage text."""
+    return "".join(
+        character
+        for character in value
+        if unicodedata.category(character) not in {"Cc", "Cf"}
+    )
+
+
 def clean_text(value: Optional[str], limit: int = 300) -> Optional[str]:
     if not isinstance(value, str):
         return None
-    text = value.strip().replace("\x00", "")
+    text = strip_unsafe_unicode(value).strip()
     return text[:limit] if text else None
 
 
@@ -169,11 +207,33 @@ def peer_client_name(value: Any) -> str:
 
 
 def is_private_address(value: str) -> bool:
+    """Return True when ``value`` is not a public, globally routable address.
+
+    Fails closed for unparseable input. IPv4-mapped IPv6 addresses are
+    unwrapped before classification so ``::ffff:127.0.0.1`` cannot be used to
+    reach loopback/LAN services, and traffic that embeds an IPv4 destination
+    in an IPv6 transition prefix is treated as non-public.
+    """
     try:
-        address = ipaddress.ip_address(value)
+        address = ipaddress.ip_address(value.strip().strip("[]"))
     except ValueError:
-        return False
-    return any(address in network for network in PRIVATE_NETWORKS)
+        return True
+    if isinstance(address, ipaddress.IPv6Address):
+        if address.ipv4_mapped is not None:
+            return is_private_address(str(address.ipv4_mapped))
+        if address.sixtofour is not None or address.teredo is not None:
+            return True
+    if any(address in network for network in PRIVATE_NETWORKS):
+        return True
+    return not (
+        address.is_global
+        and not address.is_private
+        and not address.is_loopback
+        and not address.is_link_local
+        and not address.is_multicast
+        and not address.is_reserved
+        and not address.is_unspecified
+    )
 
 
 def validate_remote_host(hostname: str) -> bool:
@@ -182,18 +242,22 @@ def validate_remote_host(hostname: str) -> bool:
         return False
     if host in {"localhost", "localhost.localdomain"} or host.endswith(".local"):
         return False
-    if is_private_address(host):
-        return False
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        return not is_private_address(host)
     try:
         addresses = {
             entry[4][0]
             for entry in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
         }
     except OSError:
-        # A dead tracker is not a security problem; the tracker simply fails.
-        return True
+        # Fail closed: an unresolvable tracker is never contacted.
+        return False
     if not addresses:
-        return True
+        return False
     return not any(is_private_address(address) for address in addresses)
 
 
@@ -206,6 +270,8 @@ def validate_tracker_url(value: str) -> Tuple[bool, Optional[str]]:
         return False, "unsupported tracker scheme"
     if not parsed.hostname:
         return False, "tracker URL has no host"
+    if parsed.username is not None or parsed.password is not None:
+        return False, "tracker URL must not include credentials"
     if not validate_remote_host(parsed.hostname):
         return False, "tracker points at a private or local host"
     return True, None
@@ -303,11 +369,7 @@ def tracker_url_safe(value: bytes) -> bool:
         url = value.decode("utf-8")
     except UnicodeDecodeError:
         return False
-    cached = _tracker_safety_cache.get(url)
-    if cached is not None:
-        return cached
     valid, _reason = validate_tracker_url(url)
-    _tracker_safety_cache[url] = valid
     return valid
 
 
@@ -379,6 +441,53 @@ def sanitize_torrent_file(source_path: str, output_path: str) -> Any:
         raise
 
 
+def write_sanitized_metadata(ti: Any, output_path: str) -> Any:
+    """Writes a sanitized .torrent generated from an in-memory torrent_info.
+
+    Path safety, file count, and tracker filtering are enforced by the same
+    checks used for .torrent files, and the info hash must remain identical.
+    Returns the reloaded, validated torrent_info. Never leaves a partial file.
+    """
+    try:
+        raw = lt.bencode(lt.create_torrent(ti).generate())
+    except Exception:
+        raise HelperError("TORRENT_INVALID", "The torrent metadata could not be generated.")
+    try:
+        safe_bytes = sanitize_torrent_bytes(raw)
+    except BencodeError:
+        raise HelperError("TORRENT_INVALID", "The torrent metadata is not valid.")
+
+    temp_path = f"{output_path}.{os.getpid()}.tmp"
+    try:
+        parent = os.path.dirname(output_path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        original_hash = torrent_hash_info(ti)
+        with open(temp_path, "wb") as output:
+            output.write(safe_bytes)
+        sanitized = safe_torrent_info(temp_path)
+        if torrent_hash_info(sanitized) != original_hash:
+            raise HelperError(
+                "TORRENT_UNSAFE",
+                "The torrent metadata could not be sanitized without changing its identity.",
+            )
+        os.replace(temp_path, output_path)
+        return sanitized
+    except Exception:
+        try:
+            os.remove(temp_path)
+        except OSError:
+            pass
+        raise
+
+
+def build_ip_filter() -> Any:
+    ip_filter = lt.ip_filter()
+    for network in PRIVATE_NETWORKS:
+        ip_filter.add_rule(str(network.network_address), str(network.broadcast_address), 1)
+    return ip_filter
+
+
 def safe_path(path: str) -> bool:
     if not path or "\x00" in path:
         return False
@@ -394,7 +503,10 @@ def safe_path(path: str) -> bool:
             return False
         if any(character in segment for character in '<>:"|?*'):
             return False
-        if any(ord(character) < 32 for character in segment):
+        if any(
+            unicodedata.category(character) in {"Cc", "Cf"}
+            for character in segment
+        ):
             return False
         if segment.rstrip(" .") != segment:
             return False
@@ -405,8 +517,23 @@ def safe_path(path: str) -> bool:
     return True
 
 
-def safe_metadata_path(path: str) -> str:
-    target = Path(path).resolve()
+def validate_request_path(value: Any, label: str, suffix: Optional[str] = None) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise HelperError("INVALID_REQUEST", f"A valid {label} path is required.")
+    path = value.strip()
+    if "\x00" in path or path.startswith("\\\\?\\") or path.startswith("\\\\.\\"):
+        raise HelperError("INVALID_REQUEST", f"The {label} path is invalid.")
+    resolved = Path(path)
+    if not resolved.is_absolute():
+        raise HelperError("INVALID_REQUEST", f"The {label} path must be absolute.")
+    if suffix is not None and not str(resolved).lower().endswith(suffix):
+        raise HelperError("INVALID_REQUEST", f"The {label} must end with {suffix}.")
+    return str(resolved)
+
+
+def safe_metadata_path(path: Any) -> str:
+    validated = Path(validate_request_path(path, "torrent metadata", ".torrent"))
+    target = validated.resolve()
     parent = target.parent
     parent.mkdir(parents=True, exist_ok=True)
     return str(target)
@@ -740,13 +867,11 @@ class Session:
         try:
             self.session = lt.session(settings)
         except Exception as exc:
-            raise HelperError("TORRENT_UNAVAILABLE", f"libtorrent could not start: {exc}")
+            sys.stderr.write(f"libtorrent session start failed: {exc}\n")
+            raise HelperError("TORRENT_UNAVAILABLE", "The torrent engine could not start.")
 
-        ip_filter = lt.ip_filter()
-        for network in PRIVATE_NETWORKS:
-            ip_filter.add_rule(str(network.network_address), str(network.broadcast_address), 1)
         try:
-            self.session.set_ip_filter(ip_filter)
+            self.session.set_ip_filter(build_ip_filter())
         except Exception:
             pass
 
@@ -818,14 +943,16 @@ class Session:
                 "natMapping": self.settings.get("natMapping"),
             }
 
-    def inspect(self, path: str, output_path: Optional[str] = None) -> Dict[str, Any]:
+    def inspect(self, path: Any, output_path: Optional[str] = None) -> Dict[str, Any]:
+        source_path = validate_request_path(path, "torrent file", ".torrent")
         with self.lock:
             if output_path:
-                ti = sanitize_torrent_file(path, output_path)
-                from_path = output_path
+                safe_output = validate_request_path(output_path, "sanitized torrent output", ".torrent")
+                ti = sanitize_torrent_file(source_path, safe_output)
+                from_path = safe_output
             else:
-                ti = safe_torrent_info(path)
-                from_path = path
+                ti = safe_torrent_info(source_path)
+                from_path = source_path
             preview = preview_from_ti(ti, "file")
             return {**preview, "metadataPath": from_path}
 
@@ -835,7 +962,7 @@ class Session:
             raise HelperError("INVALID_REQUEST", "A resolve request ID is required.")
         info_hash = str(params.get("infoHash", "")).strip().lower()
         version = as_int(params.get("hashVersion"), 1)
-        metadata_path = safe_metadata_path(str(params.get("metadataPath", "")))
+        metadata_path = safe_metadata_path(params.get("metadataPath"))
         source_kind = params.get("sourceKind", "infohash")
         if source_kind not in {"infohash", "magnet"}:
             source_kind = "infohash"
@@ -889,7 +1016,8 @@ class Session:
             try:
                 handle = session.add_torrent(params_obj)
             except Exception as exc:
-                raise HelperError("TORRENT_INVALID", f"The info hash could not be added: {exc}")
+                sys.stderr.write(f"torrent resolve start failed: {exc}\n")
+                raise HelperError("TORRENT_INVALID", "The info hash could not be added.")
 
             # Magnet trackers are user-supplied untrusted input. They were
             # already validated above (scheme + private/local host checks) and
@@ -929,7 +1057,10 @@ class Session:
     def add(self, params: Dict[str, Any]) -> Dict[str, Any]:
         with self.lock:
             session = self.ensure_session(params)
-            metadata_path = str(params.get("metadataPath", ""))
+            metadata_path = validate_request_path(
+                params.get("metadataPath"), "torrent metadata", ".torrent"
+            )
+            save_path = validate_request_path(params.get("savePath"), "save folder")
             original_ti = safe_torrent_info(metadata_path)
             info_hash, version = torrent_hash_info(original_ti)
             raw_priorities = params.get("filePriorities")
@@ -975,7 +1106,7 @@ class Session:
                 ti = sanitize_torrent_file(metadata_path, temp_path)
                 add_params = lt.add_torrent_params()
                 add_params.ti = ti
-                add_params.save_path = str(params.get("savePath", ""))
+                add_params.save_path = save_path
                 add_params.flags &= ~lt.torrent_flags.paused
                 max_connections_override = max(
                     0, min(1000, as_int(params.get("maxConnections"), 0) or 0)
@@ -997,9 +1128,8 @@ class Session:
                 try:
                     handle = session.add_torrent(add_params)
                 except Exception as exc:
-                    raise HelperError(
-                        "TORRENT_INVALID", f"The torrent could not be started: {exc}"
-                    )
+                    sys.stderr.write(f"torrent add failed: {exc}\n")
+                    raise HelperError("TORRENT_INVALID", "The torrent could not be started.")
             finally:
                 try:
                     os.remove(temp_path)
@@ -1190,15 +1320,13 @@ class Session:
                     continue
                 elapsed = now - entry["startedAt"]
                 if st.has_metadata:
+                    metadata_path = entry["metadataPath"]
                     try:
                         ti = entry["handle"].get_torrent_info()
-                        preview = preview_from_ti(ti, entry.get("sourceKind", "infohash"))
-                        metadata_path = entry["metadataPath"]
-                        Path(metadata_path).parent.mkdir(parents=True, exist_ok=True)
-                        create_torrent = lt.create_torrent(ti)
-                        data = lt.bencode(create_torrent.generate())
-                        with open(metadata_path, "wb") as output:
-                            output.write(data)
+                        sanitized_ti = write_sanitized_metadata(ti, metadata_path)
+                        preview = preview_from_ti(
+                            sanitized_ti, entry.get("sourceKind", "infohash")
+                        )
                         self._remove_handle(entry["handle"])
                         self.resolves.pop(request_id, None)
                         emit_event(
@@ -1210,14 +1338,26 @@ class Session:
                             },
                         )
                     except Exception as exc:
+                        try:
+                            os.remove(metadata_path)
+                        except OSError:
+                            pass
                         self._remove_handle(entry["handle"])
                         self.resolves.pop(request_id, None)
+                        if isinstance(exc, HelperError):
+                            code, message = exc.code, exc.message
+                        else:
+                            code, message = (
+                                "TORRENT_INVALID",
+                                "The torrent metadata could not be saved.",
+                            )
+                            sys.stderr.write(f"torrent metadata resolution failed: {exc}\n")
                         emit_event(
                             "resolve.error",
                             {
                                 "requestId": request_id,
-                                "code": "TORRENT_INVALID",
-                                "message": f"The torrent metadata could not be saved: {exc}",
+                                "code": code,
+                                "message": message,
                             },
                         )
                     continue
@@ -1504,8 +1644,8 @@ def handle_request(session: Session, request: Dict[str, Any]) -> None:
         elif method == "torrent.inspect":
             output_path = params.get("outputPath")
             result = session.inspect(
-                str(params.get("path", "")),
-                str(output_path) if isinstance(output_path, str) and output_path else None,
+                params.get("path"),
+                output_path if isinstance(output_path, str) and output_path else None,
             )
         elif method == "torrent.resolve_start":
             result = session.resolve_start(params)
@@ -1545,7 +1685,10 @@ def handle_request(session: Session, request: Dict[str, Any]) -> None:
     except HelperError as exc:
         error_response(request_id, exc.code, exc.message)
     except Exception as exc:
-        error_response(request_id, "TORRENT_HELPER_ERROR", f"Torrent helper error: {exc}")
+        sys.stderr.write(f"unhandled helper error: {exc}\n")
+        error_response(
+            request_id, "TORRENT_HELPER_ERROR", "The torrent engine reported an internal error."
+        )
 
 
 def poller_loop(session: Session) -> None:

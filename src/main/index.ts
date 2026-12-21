@@ -18,6 +18,7 @@ import { TorrentPreviewService } from './engines/torrent/torrent-preview-service
 import { registerIpc } from './ipc/register-ipc'
 import { createAppMenu } from './menu'
 import { configureSession, hardenWebContents } from './security'
+import { NetworkAccessGuard } from './security/network-policy'
 import { DependencyService } from './services/dependency-service'
 import { FileService } from './services/file-service'
 import { Logger } from './services/logger'
@@ -379,6 +380,7 @@ if (!gotSingleInstanceLock) {
       const dependencyService = new DependencyService({
         bundledRoot: app.isPackaged ? process.resourcesPath : join(process.cwd(), 'resources'),
         allowEnvOverrides: !app.isPackaged,
+        requirePinnedBinaries: app.isPackaged,
         logger: appLogger,
       })
       await dependencyService.verifyIntegrity()
@@ -405,6 +407,33 @@ if (!gotSingleInstanceLock) {
       const previewCache = new PreviewCache()
       const fileService = new FileService()
       const mediaVerifier = new MediaVerifier(dependencyService)
+      const approvedLocalHosts = new Set<string>()
+      const networkGuard = new NetworkAccessGuard({
+        authorizeLocal: async (host) => {
+          if (approvedLocalHosts.has(host)) return true
+          if (shuttingDown) return false
+          const options = {
+            type: 'warning' as const,
+            title: 'Allow local network access?',
+            message: `NexFetch wants to contact ${host}`,
+            detail:
+              'This address is on this device or a private network. Only continue if you trust the link and expect a local download or service.',
+            buttons: ['Allow for this session', 'Block'],
+            defaultId: 1,
+            cancelId: 1,
+            noLink: true,
+          }
+          const result =
+            mainWindow && !mainWindow.isDestroyed()
+              ? await dialog.showMessageBox(mainWindow, options)
+              : await dialog.showMessageBox(options)
+          if (result.response === 0) {
+            approvedLocalHosts.add(host)
+            return true
+          }
+          return false
+        },
+      })
       const youtubePreview = new YoutubePreviewService(
         youtubeEngine,
         previewCache,
@@ -416,6 +445,7 @@ if (!gotSingleInstanceLock) {
         previewCache,
         dependencyService,
         appLogger,
+        networkGuard,
       )
       const torrentPreview = new TorrentPreviewService(
         torrentEngine,
@@ -433,6 +463,7 @@ if (!gotSingleInstanceLock) {
         dependencies: dependencyService,
         previews: previewCache,
         logger: appLogger,
+        networkGuard,
         torrentMetadata: {
           resolve: (infoHash, hashVersion, signal, onProgress, options) =>
             torrentPreview.resolveInfoHashMetadata(

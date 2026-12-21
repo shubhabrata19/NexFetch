@@ -113,6 +113,28 @@ describe('parseTorrentSource', () => {
     expect(parsed?.trackers).not.toContain('wss://unsupported.example.com')
   })
 
+  it('drops private, mapped, transition, local, and credential-bearing trackers', () => {
+    const parsed = parseTorrentSource(
+      magnet([
+        ['xt', `urn:btih:${V1_HEX}`],
+        ['tr', 'http://127.0.0.1:8080/announce'],
+        ['tr', 'http://localhost/announce'],
+        ['tr', 'http://printer.local/announce'],
+        ['tr', 'http://[::ffff:127.0.0.1]:8080/announce'],
+        ['tr', 'http://[::ffff:169.254.169.254]/announce'],
+        ['tr', 'http://[64:ff9b::7f00:1]/announce'],
+        ['tr', 'http://[2002:7f00:1::1]/announce'],
+        ['tr', 'http://user:pass@tracker.example.com/announce'],
+        ['tr', 'udp://8.8.8.8:1337/announce'],
+        ['tr', 'https://tracker.example.com/announce'],
+      ]),
+    )
+    expect(parsed?.trackers).toEqual([
+      'udp://8.8.8.8:1337/announce',
+      'https://tracker.example.com/announce',
+    ])
+  })
+
   it('rejects excessively long input', () => {
     expect(
       parseTorrentSource(`magnet:?xt=urn:btih:${V1_HEX}&dn=${'a'.repeat(MAX_MAGNET_LENGTH)}`),

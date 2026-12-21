@@ -19,6 +19,17 @@ resources/bin/win32-x64/nexfetch-torrent-helper.exe
 The build uses Python 3.12 because the upstream libtorrent wheel is available for
 that ABI. `requirements.txt` pins libtorrent and PyInstaller.
 
+The source manifest marks the helper as unpinned because PyInstaller output is
+not reproducible. Packaging runs `scripts/before-pack.cjs`, which hashes the
+helper that is actually shipped into a generated manifest; packaged builds
+verify that hash and refuse to run unpinned or missing helpers.
+
+Run the helper safety unit tests with:
+
+```text
+python -m unittest discover -s tools/torrent-helper/tests -v
+```
+
 ## Development
 
 The desktop app runs the source helper from the local virtual environment when
@@ -70,7 +81,9 @@ of control characters before being sent to the UI.
 an info-hash-only torrent with libtorrent's `default_dont_download` flag, so it
 can request metadata from DHT peers without allocating or downloading payload
 files. The only file written is the sanitized `.torrent` metadata at the
-requested path.
+requested path: file paths and counts are validated, web seeds/nodes/unsafe
+trackers are stripped, the info hash is verified unchanged, and the sanitized
+metadata is what feeds the preview.
 
 The lookup emits:
 
@@ -93,5 +106,10 @@ Electron main process only.
 The helper does not parse magnet URIs. The desktop app parses magnet links
 locally and passes either a local `.torrent` file, a v1/v2 info hash, or the
 magnet's info hash plus its scheme-filtered trackers for metadata lookup.
-Trackers are validated again inside the helper: private/local hosts and
-unsupported schemes are rejected before any announce.
+Trackers are validated again inside the helper: private/local hosts, IPv4-mapped
+IPv6 addresses (`::ffff:127.0.0.1`), NAT64/6to4/Teredo prefixes, credentials in
+tracker URLs, and unsupported schemes are rejected before any announce. DNS
+resolution failures fail closed and the session IP filter carries the same
+address ranges. Request paths must be absolute, NUL/device-namespace free, and
+metadata paths must end in `.torrent`; internal errors are reported generically
+while details go to stderr.

@@ -6,6 +6,7 @@ import type {
   EngineEvent,
   EngineRunContext,
   EngineSelection,
+  UrlNetworkGuard,
 } from '@shared/domain/engine'
 import type { DownloadJob, JobStatus } from '@shared/domain/job'
 import { emptyProgress } from '@shared/domain/job'
@@ -86,6 +87,7 @@ export interface DownloadManagerOptions {
   dependencies: DependencyService
   previews: PreviewCache
   logger: Logger
+  networkGuard?: UrlNetworkGuard
   torrentMetadata?: TorrentMetadataProvider
   onJobChanged: (job: DownloadJob) => void
   onJobRemoved: (jobId: string) => void
@@ -131,6 +133,7 @@ function toAppError(error: unknown): AppError {
 
 export class DownloadManager {
   private readonly runtimes = new Map<string, JobRuntime>()
+  private readonly markedTorrentOutputs = new Set<string>()
   private readonly lookupRuntimes = new Map<string, AbortController>()
   private lookupQueue: string[] = []
   private scheduleTimer: NodeJS.Timeout | null = null
@@ -776,6 +779,9 @@ export class DownloadManager {
     }
 
     this.options.jobs.remove(jobId)
+    for (const key of this.markedTorrentOutputs) {
+      if (key.startsWith(`${jobId}:`)) this.markedTorrentOutputs.delete(key)
+    }
     this.options.onJobRemoved(jobId)
     if (workspace) {
       try {
@@ -1211,6 +1217,7 @@ export class DownloadManager {
         signal: runtime.controller.signal,
         logger: this.options.logger,
         dependencies: this.options.dependencies,
+        ...(this.options.networkGuard ? { networkGuard: this.options.networkGuard } : {}),
         emit: (event) => this.handleEngineEvent(job, runtime, event),
       }
 
@@ -1242,6 +1249,9 @@ export class DownloadManager {
             job.destination,
             job.selection.filenameBase,
           )
+      if (directOutput) {
+        await this.options.files.markRiskyFiles(output.files)
+      }
 
       job.output = output
       job.status = 'completed'
@@ -1354,6 +1364,15 @@ export class DownloadManager {
 
     if (event.type === 'output') {
       job.output = event.output
+      if (job.engineId === 'torrent') {
+        const markKey = `${job.id}:${job.attempt}:${event.output.files
+          .map((file) => file.path)
+          .join('\n')}`
+        if (!this.markedTorrentOutputs.has(markKey)) {
+          this.markedTorrentOutputs.add(markKey)
+          void this.options.files.markRiskyFiles(event.output.files)
+        }
+      }
       this.touch(job)
       this.options.jobs.save(job)
       this.emit(job)

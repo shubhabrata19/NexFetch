@@ -1,8 +1,9 @@
 const WINDOWS_RESERVED_NAMES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i
 
-// Control characters must be removed from filenames even though they are unusual in source.
-// eslint-disable-next-line no-control-regex
-const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/g
+// Control characters (C0, DEL, C1) and Unicode format characters such as
+// bidirectional overrides must be removed from filenames even though they are
+// unusual in source.
+const CONTROL_CHARACTERS = /[\p{Cc}\p{Cf}]/gu
 const RESERVED_CHARACTERS = /[<>:"/\\|?*]/g
 const TRAILING_DOTS_AND_SPACES = /[. ]+$/g
 const REPEATED_WHITESPACE = /\s+/g

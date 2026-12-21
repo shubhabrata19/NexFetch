@@ -26,7 +26,7 @@ export function createDefaultSettings(defaultDownloadDirectory: string): Setting
     maxDownloadRateBytesPerSecond: 0,
     maxUploadRateBytesPerSecond: 0,
     torrentConnectionProfile: 'high',
-    torrentNATMapping: true,
+    torrentNATMapping: false,
     torrentSeedAfterComplete: false,
     resumeIncompleteDownloads: true,
     theme: 'system',

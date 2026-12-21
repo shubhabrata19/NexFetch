@@ -1,4 +1,4 @@
-import { dirname, join } from 'node:path'
+import { resolve } from 'node:path'
 import { DomainError } from '@shared/domain/errors'
 import type {
   DownloadEngine,
@@ -25,6 +25,7 @@ import { sanitizeFilenameBase } from '@shared/security/filename'
 import { torrentSelectionSchema, torrentSetupUpdateSchema } from '@shared/validation/jobs'
 import type { SettingsService } from '../../services/settings-service'
 import type { Logger } from '../../services/logger'
+import { isWithinDirectory, resolveTorrentSaveLayout } from '../../services/torrent-save-layout'
 import type { HelperTorrentStatus } from './helper-types'
 import type { TorrentHelperClient } from './helper-client'
 import { TorrentHelperError } from './helper-client'
@@ -53,12 +54,12 @@ interface ActiveTorrent {
   lastStatus: HelperTorrentStatus | null
 }
 
-function discoveryFor(isPrivate: boolean): TorrentDiscovery {
+function discoveryFor(isPrivate: boolean, natMapping: boolean): TorrentDiscovery {
   return {
     dht: !isPrivate,
     pex: !isPrivate,
     lsd: !isPrivate,
-    natMapping: true,
+    natMapping,
     natStatus: null,
     listenPort: null,
     incomingConnections: false,
@@ -155,17 +156,23 @@ function mapStatus(status: HelperTorrentStatus): TorrentJobDetails {
 function outputFor(
   job: DownloadJob,
   status: HelperTorrentStatus,
-  savePath: string,
+  saveRoot: string,
   multiFile: boolean,
 ): JobOutput {
   const selected = selectedFiles(status.files)
-  const files = selected.map((file) => ({
-    path: join(savePath, file.path),
-    bytes: file.sizeBytes,
-  }))
+  const files = selected.flatMap((file) => {
+    const candidate = resolve(saveRoot, file.path)
+    return isWithinDirectory(saveRoot, candidate)
+      ? [{ path: candidate, bytes: file.sizeBytes }]
+      : []
+  })
   const rootFolder = selected[0]?.path.split('/')[0]
+  const candidateDirectory =
+    multiFile && rootFolder ? resolve(saveRoot, rootFolder) : resolve(job.destination)
   return {
-    directory: multiFile && rootFolder ? join(savePath, rootFolder) : job.destination,
+    directory: isWithinDirectory(saveRoot, candidateDirectory)
+      ? candidateDirectory
+      : resolve(saveRoot),
     files,
   }
 }
@@ -346,7 +353,7 @@ export class TorrentEngine implements DownloadEngine {
       uploadLimitBytesPerSecond: resolved.uploadLimitBytesPerSecond,
       maxConnections: resolved.maxConnections,
       seedAfterComplete,
-      discovery: discoveryFor(data.isPrivate),
+      discovery: discoveryFor(data.isPrivate, settings.torrentNATMapping),
     }
 
     return {
@@ -416,7 +423,19 @@ export class TorrentEngine implements DownloadEngine {
       selection.downloadLimitBytesPerSecond ?? settings.maxDownloadRateBytesPerSecond
     const uploadLimit = selection.uploadLimitBytesPerSecond ?? settings.maxUploadRateBytesPerSecond
     const multiFile = selection.fileCount > 1
-    const savePath = multiFile ? dirname(job.destination) : job.destination
+    const rawDetailFiles =
+      ctx.selection.details?.engineId === 'torrent'
+        ? ctx.selection.details.files
+        : job.details?.engineId === 'torrent'
+          ? job.details.files
+          : []
+    const detailFiles = Array.isArray(rawDetailFiles) ? rawDetailFiles : []
+    const layoutFiles =
+      detailFiles.length > 0
+        ? detailFiles
+        : Array.from({ length: Math.max(1, selection.fileCount) }, () => ({ path: '' }))
+    const layout = resolveTorrentSaveLayout(job.destination, layoutFiles)
+    const savePath = layout.saveRoot
     // Jobs persisted before the priority model only carry fileIndices.
     const filePriorities = normalizeSelectionPriorities(selection)
 
