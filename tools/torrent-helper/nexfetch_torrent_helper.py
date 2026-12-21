@@ -33,7 +33,7 @@ import threading
 import time
 import unicodedata
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import urlparse
 
 # Windows defaults to the active code page for pipes, which turns non-ASCII
@@ -560,6 +560,31 @@ def handle_hash_info(handle: Any) -> Tuple[str, int]:
     return hashes_info(handle.info_hashes())
 
 
+def validate_torrent_entries(entries: Iterable[Any]) -> None:
+    """Validate every file entry and require a single shared top-level folder.
+
+    libtorrent normally prefixes every entry with the sanitized torrent name.
+    Keeping this invariant explicit means a future libtorrent change (or a
+    malformed metadata shape) cannot introduce multiple roots that would escape
+    the save root derived by the desktop app. Symbolic link entries are
+    rejected because their targets are not covered by ``safe_path``.
+    """
+    roots = set()
+    for entry in entries:
+        if not safe_path(entry.path):
+            raise HelperError("TORRENT_UNSAFE", f"Unsafe file path in torrent: {entry.path}")
+        if getattr(entry, "symlink_attribute", False):
+            raise HelperError("TORRENT_UNSAFE", "The torrent contains a symbolic link entry.")
+        normalized = entry.path.replace("\\", "/")
+        root = normalized.split("/", 1)[0].casefold()
+        roots.add(root)
+    if len(roots) > 1:
+        raise HelperError(
+            "TORRENT_UNSAFE",
+            "The torrent contains files outside a single top-level folder.",
+        )
+
+
 def safe_torrent_info(path: str) -> Any:
     try:
         size = os.path.getsize(path)
@@ -577,9 +602,7 @@ def safe_torrent_info(path: str) -> Any:
         raise HelperError("TORRENT_INVALID", "The torrent contains no files.")
     if ti.num_files() > MAX_FILES:
         raise HelperError("TORRENT_UNSAFE", "The torrent contains too many files.")
-    for entry in ti.files():
-        if not safe_path(entry.path):
-            raise HelperError("TORRENT_UNSAFE", f"Unsafe file path in torrent: {entry.path}")
+    validate_torrent_entries(ti.files())
     return ti
 
 

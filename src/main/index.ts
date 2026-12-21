@@ -1,4 +1,4 @@
-import { app, dialog, Menu, nativeImage, nativeTheme, session, Tray } from 'electron'
+import { app, dialog, Menu, nativeImage, nativeTheme, protocol, session, Tray } from 'electron'
 import type { BrowserWindow } from 'electron'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -15,15 +15,18 @@ import { YoutubeEngine } from './engines/youtube/youtube-engine'
 import { TorrentHelperClient } from './engines/torrent/helper-client'
 import { TorrentEngine } from './engines/torrent/torrent-engine'
 import { TorrentPreviewService } from './engines/torrent/torrent-preview-service'
+import { registerAppProtocol, registerAppSchemePrivileges } from './app-protocol'
 import { registerIpc } from './ipc/register-ipc'
 import { createAppMenu } from './menu'
 import { configureSession, hardenWebContents } from './security'
+import { LocalHostApprover } from './security/local-host-approval'
 import { NetworkAccessGuard } from './security/network-policy'
 import { DependencyService } from './services/dependency-service'
 import { FileService } from './services/file-service'
 import { Logger } from './services/logger'
 import { MediaVerifier } from './services/media-verifier'
 import { SettingsService } from './services/settings-service'
+import { pruneRetainedArtifacts } from './storage/artifact-retention'
 import { migrateJsonJobs } from './storage/json-migration'
 import { migrateDatabase } from './storage/migrations'
 import { SqliteJobRepository } from './storage/sqlite-job-repository'
@@ -42,6 +45,7 @@ if (isDev && process.env.NEXFETCH_USER_DATA_DIR) {
 }
 
 app.enableSandbox()
+registerAppSchemePrivileges(protocol)
 
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
@@ -340,6 +344,11 @@ if (!gotSingleInstanceLock) {
       })
 
       configureSession(session.defaultSession, isDev)
+      registerAppProtocol({
+        session: session.defaultSession,
+        rendererRoot: join(__dirname, '../renderer'),
+        isDev,
+      })
       createAppMenu(isDev)
 
       const userData = app.getPath('userData')
@@ -370,6 +379,20 @@ if (!gotSingleInstanceLock) {
       nativeTheme.themeSource = settings.get().theme
 
       try {
+        const pruned = pruneRetainedArtifacts({
+          directory: userData,
+          baseFileNames: ['nexfetch.sqlite', 'jobs.json', 'settings.json'],
+        })
+        if (pruned.removed > 0) {
+          appLogger.info('retained_artifacts_pruned', { removed: pruned.removed })
+        }
+      } catch (error) {
+        appLogger.warn('retained_artifacts_prune_failed', {
+          error: error instanceof Error ? error.message : String(error),
+        })
+      }
+
+      try {
         mkdirSync(settings.get().downloadDirectory, { recursive: true })
       } catch (error) {
         appLogger.warn('download_directory_unavailable', {
@@ -392,10 +415,10 @@ if (!gotSingleInstanceLock) {
 
       const torrentHelper = new TorrentHelperClient(
         {
-          bundledRoot: app.isPackaged ? process.resourcesPath : join(process.cwd(), 'resources'),
           isPackaged: app.isPackaged,
           projectRoot: process.cwd(),
         },
+        dependencyService,
         appLogger,
       )
       const torrentEngine = new TorrentEngine(torrentHelper, settings, appLogger)
@@ -407,17 +430,21 @@ if (!gotSingleInstanceLock) {
       const previewCache = new PreviewCache()
       const fileService = new FileService()
       const mediaVerifier = new MediaVerifier(dependencyService)
-      const approvedLocalHosts = new Set<string>()
-      const networkGuard = new NetworkAccessGuard({
-        authorizeLocal: async (host) => {
-          if (approvedLocalHosts.has(host)) return true
-          if (shuttingDown) return false
+      const localNetworkApprover = new LocalHostApprover({
+        isShuttingDown: () => shuttingDown,
+        confirm: async ({ host, addresses, risk }) => {
+          const resolved = addresses.map((entry) => entry.address).join(', ')
+          const guidance =
+            risk === 'link-local'
+              ? 'At least one address is link-local. Link-local addresses are often used by local devices or cloud metadata services. Only continue if you trust the link and the device.'
+              : risk === 'loopback'
+                ? 'This address is on this device. Only continue if you trust the link and expect a local download or service.'
+                : 'This address is on a private network. Only continue if you trust the link and expect a local download or service.'
           const options = {
             type: 'warning' as const,
             title: 'Allow local network access?',
             message: `NexFetch wants to contact ${host}`,
-            detail:
-              'This address is on this device or a private network. Only continue if you trust the link and expect a local download or service.',
+            detail: `Resolved address(es): ${resolved}\n\n${guidance}`,
             buttons: ['Allow for this session', 'Block'],
             defaultId: 1,
             cancelId: 1,
@@ -427,12 +454,11 @@ if (!gotSingleInstanceLock) {
             mainWindow && !mainWindow.isDestroyed()
               ? await dialog.showMessageBox(mainWindow, options)
               : await dialog.showMessageBox(options)
-          if (result.response === 0) {
-            approvedLocalHosts.add(host)
-            return true
-          }
-          return false
+          return result.response === 0
         },
+      })
+      const networkGuard = new NetworkAccessGuard({
+        authorizeLocal: (host, addresses) => localNetworkApprover.authorize(host, addresses),
       })
       const youtubePreview = new YoutubePreviewService(
         youtubeEngine,
@@ -453,6 +479,25 @@ if (!gotSingleInstanceLock) {
         join(userData, 'torrent-metadata'),
         appLogger,
       )
+      const activeTorrentHashes = new Set<string>()
+      for (const job of jobs.list()) {
+        if (job.engineId !== 'torrent') continue
+        if (job.details?.engineId === 'torrent' && job.details.infoHash) {
+          activeTorrentHashes.add(job.details.infoHash)
+        }
+        const selectionHash = (job.selection?.data as { infoHash?: unknown } | undefined)?.infoHash
+        if (typeof selectionHash === 'string' && selectionHash.length > 0) {
+          activeTorrentHashes.add(selectionHash)
+        }
+        if (job.source.kind === 'torrent' && job.source.infoHash) {
+          activeTorrentHashes.add(job.source.infoHash)
+        }
+      }
+      await torrentPreview.pruneMetadata(activeTorrentHashes).catch((error: unknown) => {
+        appLogger.warn('torrent_metadata_prune_failed', {
+          error: error instanceof Error ? error.message : String(error),
+        })
+      })
 
       downloadManager = new DownloadManager({
         registry,
@@ -475,6 +520,7 @@ if (!gotSingleInstanceLock) {
             ),
           createSelection: (preview, metadataPath) =>
             torrentEngine.createSetup(preview, metadataPath),
+          removeMetadata: (infoHash) => torrentPreview.removeMetadata(infoHash),
         },
         onJobChanged: (job) => {
           const window = getMainWindow()

@@ -27,8 +27,18 @@ function sameSegment(first: string, second: string): boolean {
 
 export function torrentRootFolder(files: ReadonlyArray<{ path: string }>): string | null {
   if (files.length <= 1) return null
-  const root = files[0]?.path.split('/')[0]
-  return root && root.length > 0 ? root : null
+  let shared: string | null = null
+  for (const file of files) {
+    const root = file.path.replace(/\\/g, '/').split('/')[0]
+    if (!root || root.length === 0) return null
+    if (shared === null) {
+      shared = root
+    } else if (!sameSegment(shared, root)) {
+      // Mixed roots must never trigger the parent-directory layout branch.
+      return null
+    }
+  }
+  return shared
 }
 
 /**
@@ -63,6 +73,8 @@ export function resolveTorrentSaveLayout(
   return {
     saveRoot: resolvedDestination,
     rootFolder,
-    outputDirectory: rootFolder ? resolve(join(resolvedDestination, rootFolder)) : resolvedDestination,
+    outputDirectory: rootFolder
+      ? resolve(join(resolvedDestination, rootFolder))
+      : resolvedDestination,
   }
 }

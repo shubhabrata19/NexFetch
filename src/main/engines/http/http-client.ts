@@ -23,9 +23,58 @@ export interface HttpRequestResult {
 }
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
+const REDIRECT_SCOPED_HEADERS = new Set(['range', 'if-range'])
 
 function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === 'AbortError'
+}
+
+function sameOrigin(first: URL, second: URL): boolean {
+  return (
+    first.protocol === second.protocol &&
+    first.hostname === second.hostname &&
+    first.port === second.port
+  )
+}
+
+/**
+ * Resolves a redirect target and refuses HTTPS-to-HTTP downgrade hops so
+ * signed query strings and downloaded bytes cannot be forced over plaintext.
+ */
+export function resolveRedirectTarget(currentUrl: URL, location: string): URL {
+  let next: URL
+  try {
+    next = parseHttpUrl(new URL(location, currentUrl).href)
+  } catch (error) {
+    if (error instanceof DomainError) throw error
+    throw new DomainError('INVALID_URL', 'The link redirected to an invalid address.')
+  }
+  if (currentUrl.protocol === 'https:' && next.protocol === 'http:') {
+    throw new DomainError(
+      'UNSUPPORTED_SOURCE',
+      'NexFetch refused to follow a redirect from HTTPS to an insecure HTTP address.',
+    )
+  }
+  return next
+}
+
+/**
+ * Conditional/range headers describe the original request only. They are
+ * dropped when a redirect crosses origins so they are not replayed to a
+ * different host.
+ */
+export function filterRedirectHeaders(
+  headers: Record<string, string> | undefined,
+  fromUrl: URL,
+  toUrl: URL,
+): Record<string, string> | undefined {
+  if (!headers || sameOrigin(fromUrl, toUrl)) return headers
+  const filtered: Record<string, string> = {}
+  for (const [key, value] of Object.entries(headers)) {
+    if (REDIRECT_SCOPED_HEADERS.has(key.toLowerCase())) continue
+    filtered[key] = value
+  }
+  return filtered
 }
 
 /**
@@ -45,6 +94,7 @@ export async function requestFollowingRedirects(
   const maxRedirects = options.maxRedirects ?? 5
 
   let currentUrl = parseHttpUrl(options.url)
+  let requestHeaders = options.headers
   for (let redirects = 0; redirects <= maxRedirects; redirects += 1) {
     const pin = options.networkGuard ? await options.networkGuard.authorize(currentUrl) : null
     let released = false
@@ -69,7 +119,7 @@ export async function requestFollowingRedirects(
           Accept: '*/*',
           'Accept-Encoding': 'identity',
           'User-Agent': 'NexFetch/1.0',
-          ...options.headers,
+          ...requestHeaders,
         },
       }
       if (pin) init.dispatcher = pin.dispatcher as Dispatcher
@@ -109,12 +159,9 @@ export async function requestFollowingRedirects(
 
       await cancelBody(response)
       await release()
-      try {
-        currentUrl = parseHttpUrl(new URL(location, currentUrl).href)
-      } catch (error) {
-        if (error instanceof DomainError) throw error
-        throw new DomainError('INVALID_URL', 'The link redirected to an invalid address.')
-      }
+      const nextUrl = resolveRedirectTarget(currentUrl, location)
+      requestHeaders = filterRedirectHeaders(requestHeaders, currentUrl, nextUrl)
+      currentUrl = nextUrl
       continue
     }
 

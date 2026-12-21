@@ -1,5 +1,6 @@
 import { BrowserWindow, nativeTheme } from 'electron'
 import { join } from 'node:path'
+import { APP_INDEX_URL } from './app-assets'
 import { attachContextMenu } from './context-menu'
 import type { Logger } from './services/logger'
 
@@ -64,8 +65,8 @@ export function createMainWindow(
       })
     })
   } else {
-    void window.loadFile(join(__dirname, '../renderer/index.html')).catch((error: unknown) => {
-      logger.error('renderer_load_file_failed', {
+    void window.loadURL(APP_INDEX_URL).catch((error: unknown) => {
+      logger.error('renderer_load_url_failed', {
         error: error instanceof Error ? error.message : String(error),
       })
     })

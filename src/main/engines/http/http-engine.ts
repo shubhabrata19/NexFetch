@@ -52,6 +52,18 @@ const CAPABILITIES: EngineCapabilities = {
 const PART_FILENAME = 'download.part'
 const RESUME_FILENAME = 'resume.json'
 const DISK_MARGIN_BYTES = 64 * 1024 * 1024
+const UNKNOWN_LENGTH_LIMIT_BYTES = 64 * 1024 * 1024 * 1024
+const FREE_SPACE_CHECK_INTERVAL_BYTES = 64 * 1024 * 1024
+
+export interface HttpEngineOptions {
+  /** Hard ceiling for responses that do not declare a total size. */
+  unknownLengthLimitBytes?: number
+  /** How many bytes are written between statfs checks while streaming. */
+  freeSpaceCheckIntervalBytes?: number
+  diskMarginBytes?: number
+  /** Test seam for filesystem free-space queries. */
+  freeBytes?: (path: string) => Promise<number | null>
+}
 
 function isHtml(contentType: string | null): boolean {
   return contentType === 'text/html' || contentType === 'application/xhtml+xml'
@@ -93,15 +105,53 @@ function resumeStateMatches(state: ResumeState, selection: { url: string }): boo
 function hasResumeValidator(state: ResumeState | null): boolean {
   return Boolean(
     state &&
-      ((state.etag !== null && state.etag.length > 0) ||
-        (state.lastModified !== null && state.lastModified.length > 0)),
+    ((state.etag !== null && state.etag.length > 0) ||
+      (state.lastModified !== null && state.lastModified.length > 0)),
   )
 }
 
 interface ProgressStreamOptions {
   initialBytes: number
   totalBytes: number | null
+  maxBytes: number | null
   emit: (event: EngineEvent) => void
+}
+
+interface DiskSpaceGuardOptions {
+  path: string
+  intervalBytes: number
+  marginBytes: number
+  freeBytes: (path: string) => Promise<number | null>
+}
+
+function createDiskSpaceGuard(options: DiskSpaceGuardOptions): Transform {
+  let sinceLastCheck = 0
+  return new Transform({
+    transform(chunk: Buffer, _encoding, callback) {
+      sinceLastCheck += chunk.length
+      if (sinceLastCheck < options.intervalBytes) {
+        callback(null, chunk)
+        return
+      }
+      sinceLastCheck = 0
+      options
+        .freeBytes(options.path)
+        .then((free) => {
+          if (free !== null && free <= options.marginBytes) {
+            callback(
+              new DomainError(
+                'DISK_FULL',
+                'There is not enough free space to finish this download. Free some space and retry.',
+                true,
+              ),
+            )
+            return
+          }
+          callback(null, chunk)
+        })
+        .catch(() => callback(null, chunk))
+    },
+  })
 }
 
 function createProgressStream(options: ProgressStreamOptions): {
@@ -141,6 +191,15 @@ function createProgressStream(options: ProgressStreamOptions): {
   const stream = new Transform({
     transform(chunk: Buffer, _encoding, callback) {
       downloadedBytes += chunk.length
+      if (options.maxBytes !== null && downloadedBytes > options.maxBytes) {
+        callback(
+          new DomainError(
+            'NETWORK_ERROR',
+            'The server sent more data than the download size allows. The download was stopped.',
+          ),
+        )
+        return
+      }
       if (Date.now() - lastEmitAt >= 250) emitProgress()
       callback(null, chunk)
     },
@@ -157,6 +216,24 @@ export class HttpEngine implements DownloadEngine {
   readonly id = 'http'
   readonly displayName = 'Direct file'
   readonly capabilities = CAPABILITIES
+
+  constructor(private readonly options: HttpEngineOptions = {}) {}
+
+  private get unknownLengthLimitBytes(): number {
+    return this.options.unknownLengthLimitBytes ?? UNKNOWN_LENGTH_LIMIT_BYTES
+  }
+
+  private get freeSpaceCheckIntervalBytes(): number {
+    return Math.max(1, this.options.freeSpaceCheckIntervalBytes ?? FREE_SPACE_CHECK_INTERVAL_BYTES)
+  }
+
+  private get diskMarginBytes(): number {
+    return this.options.diskMarginBytes ?? DISK_MARGIN_BYTES
+  }
+
+  private availableBytes(path: string): Promise<number | null> {
+    return (this.options.freeBytes ?? freeBytes)(path)
+  }
 
   match(input: SourceInput): EngineMatch | null {
     if (input.kind !== 'text') return null
@@ -454,6 +531,19 @@ export class HttpEngine implements DownloadEngine {
         )
       }
 
+      // Undici transparently decompresses encoded bodies, which would make the
+      // declared byte total meaningless. Refuse encoded responses instead.
+      const contentEncoding = response.headers.get('content-encoding')?.trim().toLowerCase() || null
+      if (contentEncoding !== null && contentEncoding !== 'identity') {
+        await cancelBody(response)
+        await request.release()
+        await resetPartial(options.partPath, options.resumePath)
+        throw new DomainError(
+          'UNSUPPORTED_SOURCE',
+          'The server sent a compressed response that cannot be downloaded safely.',
+        )
+      }
+
       const contentRange = parseContentRange(response.headers.get('content-range'))
       if (offset > 0) {
         const validResume =
@@ -485,11 +575,7 @@ export class HttpEngine implements DownloadEngine {
         (typeof options.selection.contentLength === 'number'
           ? options.selection.contentLength
           : null)
-      const contentEncoding = response.headers.get('content-encoding')?.toLowerCase() ?? null
-      const canResume =
-        Boolean(options.selection.acceptRanges) &&
-        totalBytes !== null &&
-        (contentEncoding === null || contentEncoding === 'identity')
+      const canResume = Boolean(options.selection.acceptRanges) && totalBytes !== null
 
       if (canResume) {
         const nextState: ResumeState = {
@@ -512,15 +598,19 @@ export class HttpEngine implements DownloadEngine {
         await removeResumeState(options.resumePath)
       }
 
-      const free = await freeBytes(options.ctx.workspaceDir)
-      if (free !== null && totalBytes !== null && totalBytes - offset + DISK_MARGIN_BYTES > free) {
-        await cancelBody(response)
-        await request.release()
-        throw new DomainError(
-          'DISK_FULL',
-          'There is not enough free space for this download. Free some space and retry.',
-          true,
-        )
+      const free = await this.availableBytes(options.ctx.workspaceDir)
+      if (free !== null) {
+        const requiredSpace =
+          totalBytes !== null ? totalBytes - offset + this.diskMarginBytes : this.diskMarginBytes
+        if (requiredSpace > free) {
+          await cancelBody(response)
+          await request.release()
+          throw new DomainError(
+            'DISK_FULL',
+            'There is not enough free space for this download. Free some space and retry.',
+            true,
+          )
+        }
       }
 
       const body = response.body
@@ -530,27 +620,39 @@ export class HttpEngine implements DownloadEngine {
         throw new DomainError('NETWORK_ERROR', 'The server returned an empty response.', true)
       }
 
+      const maxBytes = totalBytes ?? this.unknownLengthLimitBytes
       const progress = createProgressStream({
         initialBytes: offset,
         totalBytes,
+        maxBytes,
         emit: options.ctx.emit,
       })
       const throttle =
         createThrottle(options.ctx.maxDownloadRateBytesPerSecond, options.ctx.signal) ??
         new PassThrough()
+      const diskGuard = createDiskSpaceGuard({
+        path: options.ctx.workspaceDir,
+        intervalBytes: this.freeSpaceCheckIntervalBytes,
+        marginBytes: this.diskMarginBytes,
+        freeBytes: (path) => this.availableBytes(path),
+      })
       const writeStream = createWriteStream(options.partPath, {
         flags: offset > 0 ? 'a' : 'w',
       })
       const source = Readable.fromWeb(body as unknown as NodeReadableStream<Uint8Array>)
 
       try {
-        await pipeline(source, progress.stream, throttle, writeStream, {
+        await pipeline(source, progress.stream, throttle, diskGuard, writeStream, {
           signal: options.ctx.signal,
         })
       } catch (error) {
         if (options.ctx.signal.aborted) {
           await this.handleAbort(options.partPath, options.resumePath, options.ctx)
           throw new DomainError('CANCELLED', 'Download cancelled.')
+        }
+        if (error instanceof DomainError && error.code === 'NETWORK_ERROR') {
+          await resetPartial(options.partPath, options.resumePath)
+          throw error
         }
         if ((await fileSize(options.partPath)) === 0) {
           await resetPartial(options.partPath, options.resumePath)
@@ -566,11 +668,27 @@ export class HttpEngine implements DownloadEngine {
       }
 
       const downloadedBytes = progress.currentBytes()
+      const onDiskBytes = await fileSize(options.partPath)
+      if (onDiskBytes !== downloadedBytes) {
+        await resetPartial(options.partPath, options.resumePath)
+        throw new DomainError(
+          'NETWORK_ERROR',
+          'The downloaded file size did not match the received data. Retry to start again.',
+          true,
+        )
+      }
       if (totalBytes !== null && downloadedBytes < totalBytes) {
         throw new DomainError(
           'NETWORK_ERROR',
           'The connection ended before the file finished. Retry to resume.',
           true,
+        )
+      }
+      if (totalBytes !== null && downloadedBytes > totalBytes) {
+        await resetPartial(options.partPath, options.resumePath)
+        throw new DomainError(
+          'NETWORK_ERROR',
+          'The server sent more data than the download size allows. The download was stopped.',
         )
       }
 

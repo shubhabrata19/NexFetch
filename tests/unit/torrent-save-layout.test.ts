@@ -48,6 +48,26 @@ describe('torrent save layout', () => {
     expect(layout.rootFolder).toBeNull()
   })
 
+  it('never takes the parent branch when entries have mixed roots', () => {
+    const destination = resolve('/downloads', 'Sintel')
+    const files = [{ path: 'Sintel/a.mkv' }, { path: 'Other/evil.exe' }]
+
+    expect(torrentRootFolder(files)).toBeNull()
+    const layout = resolveTorrentSaveLayout(destination, files)
+
+    expect(layout.saveRoot).toBe(destination)
+    expect(layout.outputDirectory).toBe(destination)
+    expect(isWithinDirectory(destination, layout.saveRoot)).toBe(true)
+  })
+
+  it('normalizes backslash separators when checking the shared root', () => {
+    const files = [{ path: 'Sintel\\a.mkv' }, { path: 'Sintel\\sub\\b.srt' }]
+    expect(torrentRootFolder(files)).toBe('Sintel')
+
+    const mixed = [{ path: 'Sintel\\a.mkv' }, { path: 'Other\\b.srt' }]
+    expect(torrentRootFolder(mixed)).toBeNull()
+  })
+
   it('detects path containment without prefix false positives', () => {
     expect(isWithinDirectory('/downloads', '/downloads/file')).toBe(true)
     expect(isWithinDirectory('/downloads', '/downloads')).toBe(true)

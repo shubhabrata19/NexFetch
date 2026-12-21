@@ -98,7 +98,7 @@ export interface EnginePreviewData {
 export interface EngineSelection {
   engineId: EngineId
   data: unknown
-  requiredDependencies: readonly ('yt-dlp' | 'ffmpeg' | 'ffprobe')[]
+  requiredDependencies: readonly ('yt-dlp' | 'ffmpeg' | 'ffprobe' | 'torrent-helper')[]
   filenameBase: string
   details: EngineDetails | null
   verification: {

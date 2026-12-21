@@ -187,7 +187,7 @@ describe('FileService.deleteTorrentFiles', () => {
 
     const job = torrentJob(
       destination,
-      torrentDetails([{ path: 'Sintel/a.mkv' }, { path: '../evil.txt' }]),
+      torrentDetails([{ path: 'Sintel/a.mkv' }, { path: 'Sintel/../../evil.txt' }]),
     )
 
     const result = await service.deleteTorrentFiles(job)

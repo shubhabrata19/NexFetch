@@ -76,6 +76,21 @@ export interface TorrentMetadataProvider {
     options?: { trackers?: string[]; sourceKind?: 'infohash' | 'magnet' },
   ): Promise<{ preview: TorrentPreview; metadataPath: string }>
   createSelection(preview: TorrentPreview, metadataPath: string): EngineSelection
+  removeMetadata?(infoHash: string): void | Promise<void>
+}
+
+function torrentInfoHashForJob(job: PersistedJobRecord): string | null {
+  if (job.engineId !== 'torrent') return null
+  const detailHash = job.details?.engineId === 'torrent' ? job.details.infoHash : null
+  if (typeof detailHash === 'string' && detailHash.length > 0) return detailHash.toLowerCase()
+  const selectionData = job.selection?.data as { infoHash?: unknown } | undefined
+  if (typeof selectionData?.infoHash === 'string' && selectionData.infoHash.length > 0) {
+    return selectionData.infoHash.toLowerCase()
+  }
+  if (job.source.kind === 'torrent' && job.source.infoHash.length > 0) {
+    return job.source.infoHash.toLowerCase()
+  }
+  return null
 }
 
 export interface DownloadManagerOptions {
@@ -781,6 +796,22 @@ export class DownloadManager {
     this.options.jobs.remove(jobId)
     for (const key of this.markedTorrentOutputs) {
       if (key.startsWith(`${jobId}:`)) this.markedTorrentOutputs.delete(key)
+    }
+    const removedInfoHash = torrentInfoHashForJob(job)
+    if (removedInfoHash) {
+      const stillReferenced = this.options.jobs
+        .list()
+        .some((candidate) => torrentInfoHashForJob(candidate) === removedInfoHash)
+      if (!stillReferenced) {
+        try {
+          await this.options.torrentMetadata?.removeMetadata?.(removedInfoHash)
+        } catch (error) {
+          this.options.logger.warn('torrent_metadata_cleanup_failed', {
+            infoHash: removedInfoHash.slice(0, 12),
+            error: error instanceof Error ? error.message : String(error),
+          })
+        }
+      }
     }
     this.options.onJobRemoved(jobId)
     if (workspace) {

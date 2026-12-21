@@ -1,5 +1,7 @@
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
+import { ensurePrivateDirectory, restrictFilePermissions } from './private-fs'
 
 /**
  * Small dependency-free JSON store with atomic-ish replacement. The repository
@@ -20,15 +22,29 @@ export class JsonFileStore<T> {
   }
 
   write(value: T): void {
-    mkdirSync(dirname(this.filePath), { recursive: true })
-    const temporaryPath = `${this.filePath}.${process.pid}.tmp`
-    writeFileSync(temporaryPath, `${JSON.stringify(value, null, 2)}\n`, 'utf8')
+    const directory = dirname(this.filePath)
+    ensurePrivateDirectory(directory)
+    const temporaryPath = join(
+      directory,
+      `.${basename(this.filePath)}.${process.pid}.${randomUUID()}.tmp`,
+    )
+    writeFileSync(temporaryPath, `${JSON.stringify(value, null, 2)}\n`, {
+      encoding: 'utf8',
+      mode: 0o600,
+      flag: 'wx',
+    })
 
     try {
-      renameSync(temporaryPath, this.filePath)
-    } catch {
-      rmSync(this.filePath, { force: true })
-      renameSync(temporaryPath, this.filePath)
+      try {
+        renameSync(temporaryPath, this.filePath)
+      } catch {
+        rmSync(this.filePath, { force: true })
+        renameSync(temporaryPath, this.filePath)
+      }
+    } catch (error) {
+      rmSync(temporaryPath, { force: true })
+      throw error
     }
+    restrictFilePermissions(this.filePath)
   }
 }

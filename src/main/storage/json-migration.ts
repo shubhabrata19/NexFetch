@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, renameSync } from 'node:fs'
+import { restrictFilePermissions } from '../services/private-fs'
 import type { SqliteJobRepository } from './sqlite-job-repository'
 import type { SqliteDatabase, SqliteLogger } from './sqlite-database'
 import { normalizePersistedJobRecord } from './job-record'
@@ -22,7 +23,9 @@ function setMeta(database: SqliteDatabase, key: string, value: string): void {
 
 function preserveFile(filePath: string, suffix: string, logger?: SqliteLogger): void {
   try {
-    renameSync(filePath, `${filePath}.${suffix}-${Date.now()}`)
+    const target = `${filePath}.${suffix}-${Date.now()}`
+    renameSync(filePath, target)
+    restrictFilePermissions(target)
   } catch (error) {
     logger?.warn('json_migration_preserve_failed', {
       filePath,

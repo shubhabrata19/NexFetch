@@ -1,5 +1,6 @@
-import { appendFileSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs'
+import { appendFileSync, existsSync, renameSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { ensurePrivateDirectory, restrictFilePermissions } from './private-fs'
 
 type LogLevel = 'info' | 'warn' | 'error'
 
@@ -34,8 +35,10 @@ export class Logger {
   private readonly logFile: string
 
   constructor(readonly directory: string) {
-    mkdirSync(directory, { recursive: true })
+    ensurePrivateDirectory(directory)
     this.logFile = join(directory, 'nexfetch.log')
+    restrictFilePermissions(this.logFile)
+    restrictFilePermissions(`${this.logFile}.1`)
   }
 
   info(message: string, context?: Record<string, unknown>): void {
@@ -60,7 +63,10 @@ export class Logger {
 
     try {
       this.rotateIfNeeded()
-      appendFileSync(this.logFile, `${JSON.stringify(entry)}\n`, 'utf8')
+      appendFileSync(this.logFile, `${JSON.stringify(entry)}\n`, {
+        encoding: 'utf8',
+        mode: 0o600,
+      })
     } catch {
       // Logging must never crash the application.
     }
@@ -76,5 +82,6 @@ export class Logger {
     const previous = `${this.logFile}.1`
     rmSync(previous, { force: true })
     renameSync(this.logFile, previous)
+    restrictFilePermissions(previous)
   }
 }

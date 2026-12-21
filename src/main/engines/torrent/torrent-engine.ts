@@ -359,7 +359,7 @@ export class TorrentEngine implements DownloadEngine {
     return {
       engineId: this.id,
       data: resolved,
-      requiredDependencies: [],
+      requiredDependencies: ['torrent-helper'],
       filenameBase: sanitizeFilenameBase(data.title, 'torrent'),
       details,
       verification: null,

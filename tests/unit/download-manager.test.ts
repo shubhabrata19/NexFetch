@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -107,9 +107,7 @@ function createFixture(
         data: {
           ...(selection.data as Record<string, unknown>),
           filePriorities,
-          fileIndices: filePriorities.flatMap((priority, index) =>
-            priority > 0 ? [index] : [],
-          ),
+          fileIndices: filePriorities.flatMap((priority, index) => (priority > 0 ? [index] : [])),
         },
         details: details
           ? {
@@ -691,9 +689,9 @@ describe('download manager', () => {
       }),
     )
 
-    await expect(
-      fixture.manager.setTorrentFilePriorities('done-job', [4]),
-    ).rejects.toMatchObject({ code: 'INVALID_REQUEST' })
+    await expect(fixture.manager.setTorrentFilePriorities('done-job', [4])).rejects.toMatchObject({
+      code: 'INVALID_REQUEST',
+    })
     await fixture.manager.shutdown()
   })
 
@@ -768,6 +766,118 @@ describe('download manager', () => {
     // Removing again without deleting files clears the entry.
     await fixture.manager.removeJob(job.id)
     expect(fixture.manager.getJob(job.id)).toBeNull()
+    await fixture.manager.shutdown()
+  })
+
+  it('removes cached torrent metadata when the last referencing job is removed', async () => {
+    const removeMetadata = vi.fn(async () => undefined)
+    const fixture = createFixture('complete', {
+      torrentMetadata: {
+        resolve: async () => {
+          throw new Error('not used')
+        },
+        createSelection: () => ({
+          engineId: 'torrent',
+          data: {},
+          requiredDependencies: [],
+          filenameBase: 'torrent',
+          details: null,
+          verification: null,
+        }),
+        removeMetadata,
+      },
+    })
+    fixture.jobs.save(
+      persistedJob({
+        id: 'torrent-done',
+        engineId: 'torrent',
+        source: {
+          kind: 'torrent',
+          infoHash: TORRENT_HASH,
+          hashVersion: 1,
+          sourceKind: 'infohash',
+          displayName: 'Sintel',
+        },
+        status: 'completed',
+        details: torrentDetailsFor(['Sintel/Sintel.mp4']),
+      }),
+    )
+
+    await fixture.manager.removeJob('torrent-done')
+
+    expect(removeMetadata).toHaveBeenCalledTimes(1)
+    expect(removeMetadata).toHaveBeenCalledWith(TORRENT_HASH)
+    await fixture.manager.shutdown()
+  })
+
+  it('keeps cached torrent metadata while another job still references the hash', async () => {
+    const removeMetadata = vi.fn(async () => undefined)
+    const fixture = createFixture('complete', {
+      torrentMetadata: {
+        resolve: async () => {
+          throw new Error('not used')
+        },
+        createSelection: () => ({
+          engineId: 'torrent',
+          data: {},
+          requiredDependencies: [],
+          filenameBase: 'torrent',
+          details: null,
+          verification: null,
+        }),
+        removeMetadata,
+      },
+    })
+    const shared = {
+      engineId: 'torrent' as const,
+      source: {
+        kind: 'torrent' as const,
+        infoHash: TORRENT_HASH,
+        hashVersion: 1 as const,
+        sourceKind: 'infohash' as const,
+        displayName: 'Sintel',
+      },
+      status: 'completed' as const,
+      details: torrentDetailsFor(['Sintel/Sintel.mp4']),
+    }
+    fixture.jobs.save(persistedJob({ ...shared, id: 'torrent-one' }))
+    fixture.jobs.save(persistedJob({ ...shared, id: 'torrent-two' }))
+
+    await fixture.manager.removeJob('torrent-one')
+    expect(removeMetadata).not.toHaveBeenCalled()
+
+    await fixture.manager.removeJob('torrent-two')
+    expect(removeMetadata).toHaveBeenCalledTimes(1)
+    await fixture.manager.shutdown()
+  })
+
+  it('does not touch torrent metadata when removing a non-torrent job', async () => {
+    const removeMetadata = vi.fn(async () => undefined)
+    const fixture = createFixture('complete', {
+      torrentMetadata: {
+        resolve: async () => {
+          throw new Error('not used')
+        },
+        createSelection: () => ({
+          engineId: 'torrent',
+          data: {},
+          requiredDependencies: [],
+          filenameBase: 'torrent',
+          details: null,
+          verification: null,
+        }),
+        removeMetadata,
+      },
+    })
+    const job = await fixture.manager.createJob({
+      previewToken: fixture.previewToken,
+      selection: { mode: 'best-up-to-4k' },
+      destination: fixture.destination,
+    })
+    await waitFor(() => fixture.manager.getJob(job.id)?.status === 'completed')
+
+    await fixture.manager.removeJob(job.id)
+    expect(removeMetadata).not.toHaveBeenCalled()
     await fixture.manager.shutdown()
   })
 

@@ -57,9 +57,19 @@ npm run fetch:win-binaries
 ```
 
 - Installs only the versions pinned in `resources/binaries.manifest.json`.
-- Verifies the download archive and every extracted executable with SHA-256.
+- Verifies every redirect hop is HTTPS and checksums the archive and every
+  extracted executable with SHA-256, including re-verifying final destinations
+  before reporting installed versions.
+- Rejects archive members that resolve outside the extraction directory and uses
+  a random per-run temporary directory.
 - Requires immutable release URLs. Never pin a rolling `latest` download URL:
   upstream rebuilds change the archive hash and block the release workflow.
+- FFmpeg/ffprobe must use an FFmpeg-Builds **month-end snapshot** release
+  (`autobuild-YYYY-MM-DD-...` dated on the last day of the month). Daily
+  autobuilds are pruned by upstream after roughly two weeks, so
+  `npm run verify:manifest` rejects mid-month pins. Refresh the FFmpeg pair
+  monthly and update `resources/licenses/THIRD-PARTY-NOTICES.md` with the new
+  version.
 - Leaves already-correct files untouched and fails loudly on a mismatch.
 
 If the torrent helper is missing:
@@ -77,13 +87,18 @@ npm run verify:binaries -- --require-installed
 Expected output includes `yt-dlp: verified`, `ffmpeg: verified`,
 `ffprobe: verified`, and `torrent-helper: locally built (not hash-pinned)`. The
 source manifest intentionally leaves the locally built helper unpinned because
-PyInstaller output is not reproducible enough for a stable committed hash. When
-`electron-builder` runs, the `beforePack` hook (`scripts/before-pack.cjs`) hashes
+PyInstaller output is not reproducible enough for a stable committed hash. The
+helper's Python dependencies are fully pinned with SHA-256 hashes in
+`tools/torrent-helper/requirements.txt` (generated from `requirements.in` with
+`pip-compile --generate-hashes --allow-unsafe`); `npm run build:torrent-helper`
+installs them with `--require-hashes` and writes a fresh-build stamp to
+`build/torrent-helper-build.json` containing the helper and lock hashes. When
+`electron-builder` runs, the `beforePack` hook (`scripts/before-pack.cjs`)
+refuses to pin a pre-existing helper without a matching fresh stamp, then hashes
 the built helper and writes `build/binaries.manifest.json`, which is shipped as
 `binaries.manifest.json`. Packaged builds fail closed and refuse to run any
 bundled tool that lacks a verified pin; commit the helper hash only through the
-generated packaging output, never by editing the source manifest by hand. The
-helper's Python dependencies are pinned in `tools/torrent-helper/requirements.txt`.
+generated packaging output, never by editing the source manifest by hand.
 
 ## 4. Build the application and installer
 
@@ -107,7 +122,12 @@ release/v0.6.0/win-unpacked/NexFetch.exe
 `win-unpacked` folder to the release. The release workflow publishes GitHub
 build provenance attestations for the installer and `SHA256SUMS.txt`; keep
 `id-token: write` and `attestations: write` scoped to the release job, and only
-tag commits that are reachable from `main`.
+tag commits that are reachable from `main`. After packaging, verify the hardened
+Electron fuses and embedded ASAR integrity fuse:
+
+```powershell
+npm run verify:fuses -- release/v0.6.0/win-unpacked/NexFetch.exe
+```
 
 ## 5. Smoke test the packaged build
 
@@ -119,13 +139,17 @@ Run the unpacked application before publishing:
 
 Check:
 
-1. The app opens without a crash dialog.
+1. The app opens without a crash dialog and renders from
+   `app://nexfetch/index.html` with the built-in CSP meta tag and response
+   header.
 2. Settings → Dependencies shows yt-dlp, FFmpeg, and ffprobe with versions and
    source **Bundled**.
 3. The torrent engine shows ready if the helper was built.
 4. One small, lawful test download completes end-to-end.
 5. The log folder contains no `binary_integrity_mismatch`, startup, or migration
    errors.
+6. `npm run verify:fuses -- <NexFetch.exe>` reports all fuses matching the
+   hardened configuration.
 
 Optional tamper check (proves startup enforcement works): modify one byte of
 `win-unpacked\resources\bin\win32-x64\ffmpeg.exe`, relaunch, and confirm

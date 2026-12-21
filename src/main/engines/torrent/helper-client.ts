@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { createInterface } from 'node:readline'
 import type { ZodType } from 'zod'
 import type { Settings } from '@shared/ipc/contracts'
+import type { DependencyService } from '../../services/dependency-service'
 import { buildRestrictedEnvironment } from '../../services/process-runner'
 import {
   helperPreviewSchema,
@@ -62,30 +63,26 @@ interface ResolveWaiter {
 }
 
 export interface TorrentHelperPaths {
-  bundledRoot: string
   isPackaged: boolean
   projectRoot: string
 }
 
-function helperExecutableName(): string {
-  return process.platform === 'win32' ? 'nexfetch-torrent-helper.exe' : 'nexfetch-torrent-helper'
-}
+export type TorrentHelperDependencyResolver = Pick<DependencyService, 'resolveExecutable'>
 
-export function resolveTorrentHelperCommand(paths: TorrentHelperPaths): {
+/**
+ * Resolves the helper command. Packaged builds only accept a binary that
+ * `DependencyService` has verified against the generated manifest; the
+ * development Python fallback is never available when packaged.
+ */
+export function resolveTorrentHelperCommand(
+  paths: TorrentHelperPaths,
+  dependencies: TorrentHelperDependencyResolver,
+): {
   command: string
   args: string[]
 } | null {
-  if (!paths.isPackaged && process.env.NXF_TORRENT_HELPER_PATH) {
-    return { command: process.env.NXF_TORRENT_HELPER_PATH, args: [] }
-  }
-
-  const bundled = join(
-    paths.bundledRoot,
-    'bin',
-    `${process.platform}-${process.arch}`,
-    helperExecutableName(),
-  )
-  if (existsSync(bundled)) return { command: bundled, args: [] }
+  const resolved = dependencies.resolveExecutable('torrent-helper')
+  if (resolved) return { command: resolved.path, args: [] }
 
   if (paths.isPackaged) return null
 
@@ -111,6 +108,7 @@ export class TorrentHelperClient {
 
   constructor(
     private readonly paths: TorrentHelperPaths,
+    private readonly dependencies: TorrentHelperDependencyResolver,
     private readonly logger: HelperLogger,
   ) {}
 
@@ -212,12 +210,7 @@ export class TorrentHelperClient {
   }
 
   async status(infoHash: string): Promise<HelperTorrentStatus> {
-    return this.request(
-      'torrent.status',
-      { infoHash },
-      20_000,
-      helperTorrentStatusSchema,
-    )
+    return this.request('torrent.status', { infoHash }, 20_000, helperTorrentStatusSchema)
   }
 
   async pause(infoHash: string): Promise<HelperTorrentStatus> {
@@ -229,12 +222,7 @@ export class TorrentHelperClient {
   }
 
   async stopSeeding(infoHash: string): Promise<HelperTorrentStatus> {
-    return this.request(
-      'torrent.stop_seeding',
-      { infoHash },
-      20_000,
-      helperTorrentStatusSchema,
-    )
+    return this.request('torrent.stop_seeding', { infoHash }, 20_000, helperTorrentStatusSchema)
   }
 
   async setSeedPolicy(infoHash: string, seedAfterComplete: boolean): Promise<HelperTorrentStatus> {
@@ -273,12 +261,7 @@ export class TorrentHelperClient {
   }
 
   async findMorePeers(infoHash: string): Promise<HelperTorrentStatus> {
-    return this.request(
-      'torrent.find_more_peers',
-      { infoHash },
-      20_000,
-      helperTorrentStatusSchema,
-    )
+    return this.request('torrent.find_more_peers', { infoHash }, 20_000, helperTorrentStatusSchema)
   }
 
   async verify(infoHash: string): Promise<HelperTorrentStatus> {
@@ -317,11 +300,11 @@ export class TorrentHelperClient {
     if (this.process) return
     if (this.starting) return this.starting
 
-    const command = resolveTorrentHelperCommand(this.paths)
+    const command = resolveTorrentHelperCommand(this.paths, this.dependencies)
     if (!command) {
       throw new TorrentHelperError(
         'TORRENT_UNAVAILABLE',
-        'The torrent engine is not installed. Run the torrent helper build step.',
+        'The torrent engine is not installed or failed integrity verification.',
       )
     }
 
@@ -393,7 +376,10 @@ export class TorrentHelperClient {
     if (!waiter) return
     this.resolves.delete(requestId)
     waiter.reject(
-      new TorrentHelperError('TORRENT_HELPER_ERROR', 'The torrent engine returned an invalid response.'),
+      new TorrentHelperError(
+        'TORRENT_HELPER_ERROR',
+        'The torrent engine returned an invalid response.',
+      ),
     )
   }
 
@@ -531,7 +517,10 @@ export class TorrentHelperClient {
       return
     }
     pending.reject(
-      new TorrentHelperError('TORRENT_HELPER_ERROR', 'The torrent engine returned an invalid response.'),
+      new TorrentHelperError(
+        'TORRENT_HELPER_ERROR',
+        'The torrent engine returned an invalid response.',
+      ),
     )
   }
 

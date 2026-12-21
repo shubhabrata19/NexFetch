@@ -168,6 +168,31 @@ class PathAndTextSafetyTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertTrue(helper.safe_path(path))
 
+    def test_torrent_entries_reject_mixed_roots_and_symlinks(self) -> None:
+        from types import SimpleNamespace
+
+        with self.assertRaises(helper.HelperError) as mixed:
+            helper.validate_torrent_entries(
+                [
+                    SimpleNamespace(path="Sintel/a.mkv", symlink_attribute=False),
+                    SimpleNamespace(path="Other/evil.exe", symlink_attribute=False),
+                ]
+            )
+        self.assertEqual(mixed.exception.code, "TORRENT_UNSAFE")
+
+        with self.assertRaises(helper.HelperError) as symlink:
+            helper.validate_torrent_entries(
+                [SimpleNamespace(path="Sintel/link", symlink_attribute=True)]
+            )
+        self.assertEqual(symlink.exception.code, "TORRENT_UNSAFE")
+
+        helper.validate_torrent_entries(
+            [
+                SimpleNamespace(path="Sintel/a.mkv", symlink_attribute=False),
+                SimpleNamespace(path="Sintel/sub/b.srt", symlink_attribute=False),
+            ]
+        )
+
     def test_risky_extensions_cover_scripts_macros_and_images(self) -> None:
         for extension in [
             ".hta",
@@ -250,6 +275,31 @@ class MetadataSanitizationTests(unittest.TestCase):
         self.assertEqual(sanitized[b"announce-list"], [[b"udp://8.8.8.8:1337/announce"]])
         sanitized_ti = lt.torrent_info(sanitized)
         self.assertEqual(helper.torrent_hash_info(sanitized_ti), original_hash)
+
+    def test_safe_torrent_info_rejects_symlink_entries(self) -> None:
+        directory = tempfile.mkdtemp(prefix="nexfetch-helper-symlink-")
+        self.addCleanup(lambda: __import__("shutil").rmtree(directory, ignore_errors=True))
+        info = {
+            b"name": b"Sintel",
+            b"piece length": 16384,
+            b"pieces": b"0" * 20,
+            b"files": [
+                {
+                    b"length": 0,
+                    b"path": [b"link"],
+                    b"attr": b"l",
+                    b"symlink path": [b"target.txt"],
+                },
+                {b"length": 100, b"path": [b"a.txt"]},
+            ],
+        }
+        torrent_path = os.path.join(directory, "symlink.torrent")
+        with open(torrent_path, "wb") as handle:
+            handle.write(helper.bencode({b"info": info}))
+
+        with self.assertRaises(helper.HelperError) as raised:
+            helper.safe_torrent_info(torrent_path)
+        self.assertEqual(raised.exception.code, "TORRENT_UNSAFE")
 
     def test_write_sanitized_metadata_validates_and_atomically_replaces(self) -> None:
         ti, _raw = self._make_torrent_info()
