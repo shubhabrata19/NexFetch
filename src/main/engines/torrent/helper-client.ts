@@ -3,12 +3,28 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { createInterface } from 'node:readline'
+import type { ZodType } from 'zod'
 import type { Settings } from '@shared/ipc/contracts'
+import type { DependencyService } from '../../services/dependency-service'
+import { buildRestrictedEnvironment } from '../../services/process-runner'
+import {
+  helperPreviewSchema,
+  helperRemoveSchema,
+  helperResolveCancelSchema,
+  helperResolveProgressSchema,
+  helperResolveReadySchema,
+  helperResolveStartSchema,
+  helperResolveTerminalSchema,
+  helperSessionConfigureSchema,
+  helperShutdownSchema,
+  helperTorrentCompletedSchema,
+  helperTorrentErrorSchema,
+  helperTorrentStatusSchema,
+} from './helper-schemas'
 import type {
   HelperEvent,
   HelperPreview,
   HelperResolveProgress,
-  HelperResult,
   HelperTorrentStatus,
 } from './helper-types'
 
@@ -28,7 +44,13 @@ interface HelperLogger {
   error(message: string, context?: Record<string, unknown>): void
 }
 
+interface ResponseSchema {
+  safeParse(value: unknown): { success: true; data: unknown } | { success: false }
+}
+
 interface PendingRequest {
+  method: string
+  schema: ResponseSchema
   resolve: (value: unknown) => void
   reject: (error: Error) => void
   timer: NodeJS.Timeout
@@ -41,30 +63,26 @@ interface ResolveWaiter {
 }
 
 export interface TorrentHelperPaths {
-  bundledRoot: string
   isPackaged: boolean
   projectRoot: string
 }
 
-function helperExecutableName(): string {
-  return process.platform === 'win32' ? 'nexfetch-torrent-helper.exe' : 'nexfetch-torrent-helper'
-}
+export type TorrentHelperDependencyResolver = Pick<DependencyService, 'resolveExecutable'>
 
-export function resolveTorrentHelperCommand(paths: TorrentHelperPaths): {
+/**
+ * Resolves the helper command. Packaged builds only accept a binary that
+ * `DependencyService` has verified against the generated manifest; the
+ * development Python fallback is never available when packaged.
+ */
+export function resolveTorrentHelperCommand(
+  paths: TorrentHelperPaths,
+  dependencies: TorrentHelperDependencyResolver,
+): {
   command: string
   args: string[]
 } | null {
-  if (!paths.isPackaged && process.env.NXF_TORRENT_HELPER_PATH) {
-    return { command: process.env.NXF_TORRENT_HELPER_PATH, args: [] }
-  }
-
-  const bundled = join(
-    paths.bundledRoot,
-    'bin',
-    `${process.platform}-${process.arch}`,
-    helperExecutableName(),
-  )
-  if (existsSync(bundled)) return { command: bundled, args: [] }
+  const resolved = dependencies.resolveExecutable('torrent-helper')
+  if (resolved) return { command: resolved.path, args: [] }
 
   if (paths.isPackaged) return null
 
@@ -90,6 +108,7 @@ export class TorrentHelperClient {
 
   constructor(
     private readonly paths: TorrentHelperPaths,
+    private readonly dependencies: TorrentHelperDependencyResolver,
     private readonly logger: HelperLogger,
   ) {}
 
@@ -98,8 +117,8 @@ export class TorrentHelperClient {
     return () => this.listeners.delete(listener)
   }
 
-  async configure(settings: Settings): Promise<Record<string, unknown>> {
-    return this.request<Record<string, unknown>>(
+  async configure(settings: Settings): Promise<void> {
+    await this.request(
       'session.configure',
       {
         connectionProfile: settings.torrentConnectionProfile,
@@ -108,11 +127,12 @@ export class TorrentHelperClient {
         uploadLimitBytesPerSecond: settings.maxUploadRateBytesPerSecond,
       },
       20_000,
+      helperSessionConfigureSchema,
     )
   }
 
   async inspect(path: string, outputPath: string): Promise<HelperPreview> {
-    return this.request<HelperPreview>('torrent.inspect', { path, outputPath }, 60_000)
+    return this.request('torrent.inspect', { path, outputPath }, 60_000, helperPreviewSchema)
   }
 
   async resolveInfoHash(
@@ -134,7 +154,12 @@ export class TorrentHelperClient {
       }
       const onAbort = (): void => {
         cleanup()
-        void this.request('torrent.resolve_cancel', { requestId }, 5_000).catch(() => undefined)
+        void this.request(
+          'torrent.resolve_cancel',
+          { requestId },
+          5_000,
+          helperResolveCancelSchema,
+        ).catch(() => undefined)
         reject(new TorrentHelperError('CANCELLED', 'Torrent lookup cancelled.'))
       }
       signal.addEventListener('abort', onAbort, { once: true })
@@ -163,6 +188,7 @@ export class TorrentHelperClient {
           sourceKind: options?.sourceKind ?? 'infohash',
         },
         15_000,
+        helperResolveStartSchema,
       ).catch((error: unknown) => {
         cleanup()
         reject(error instanceof Error ? error : new Error(String(error)))
@@ -180,30 +206,31 @@ export class TorrentHelperClient {
     seedAfterComplete: boolean
     isPrivate: boolean
   }): Promise<HelperTorrentStatus> {
-    return this.request<HelperTorrentStatus>('torrent.add', params, 60_000)
+    return this.request('torrent.add', params, 60_000, helperTorrentStatusSchema)
   }
 
   async status(infoHash: string): Promise<HelperTorrentStatus> {
-    return this.request<HelperTorrentStatus>('torrent.status', { infoHash }, 20_000)
+    return this.request('torrent.status', { infoHash }, 20_000, helperTorrentStatusSchema)
   }
 
   async pause(infoHash: string): Promise<HelperTorrentStatus> {
-    return this.request<HelperTorrentStatus>('torrent.pause', { infoHash }, 20_000)
+    return this.request('torrent.pause', { infoHash }, 20_000, helperTorrentStatusSchema)
   }
 
   async resume(infoHash: string): Promise<HelperTorrentStatus> {
-    return this.request<HelperTorrentStatus>('torrent.resume', { infoHash }, 20_000)
+    return this.request('torrent.resume', { infoHash }, 20_000, helperTorrentStatusSchema)
   }
 
   async stopSeeding(infoHash: string): Promise<HelperTorrentStatus> {
-    return this.request<HelperTorrentStatus>('torrent.stop_seeding', { infoHash }, 20_000)
+    return this.request('torrent.stop_seeding', { infoHash }, 20_000, helperTorrentStatusSchema)
   }
 
   async setSeedPolicy(infoHash: string, seedAfterComplete: boolean): Promise<HelperTorrentStatus> {
-    return this.request<HelperTorrentStatus>(
+    return this.request(
       'torrent.set_seed_policy',
       { infoHash, seedAfterComplete },
       20_000,
+      helperTorrentStatusSchema,
     )
   }
 
@@ -213,10 +240,11 @@ export class TorrentHelperClient {
     uploadLimitBytesPerSecond: number | null,
     maxConnections: number | null,
   ): Promise<HelperTorrentStatus> {
-    return this.request<HelperTorrentStatus>(
+    return this.request(
       'torrent.set_limits',
       { infoHash, downloadLimitBytesPerSecond, uploadLimitBytesPerSecond, maxConnections },
       20_000,
+      helperTorrentStatusSchema,
     )
   }
 
@@ -224,23 +252,24 @@ export class TorrentHelperClient {
     infoHash: string,
     filePriorities: number[],
   ): Promise<HelperTorrentStatus> {
-    return this.request<HelperTorrentStatus>(
+    return this.request(
       'torrent.set_file_priorities',
       { infoHash, filePriorities },
       20_000,
+      helperTorrentStatusSchema,
     )
   }
 
   async findMorePeers(infoHash: string): Promise<HelperTorrentStatus> {
-    return this.request<HelperTorrentStatus>('torrent.find_more_peers', { infoHash }, 20_000)
+    return this.request('torrent.find_more_peers', { infoHash }, 20_000, helperTorrentStatusSchema)
   }
 
   async verify(infoHash: string): Promise<HelperTorrentStatus> {
-    return this.request<HelperTorrentStatus>('torrent.verify', { infoHash }, 20_000)
+    return this.request('torrent.verify', { infoHash }, 20_000, helperTorrentStatusSchema)
   }
 
   async remove(infoHash: string, deleteFiles: boolean): Promise<void> {
-    await this.request('torrent.remove', { infoHash, deleteFiles }, 30_000)
+    await this.request('torrent.remove', { infoHash, deleteFiles }, 30_000, helperRemoveSchema)
   }
 
   async dispose(): Promise<void> {
@@ -248,7 +277,7 @@ export class TorrentHelperClient {
     if (!this.process) return
     const child = this.process
     try {
-      await this.request('session.shutdown', {}, 4_000)
+      await this.request('session.shutdown', {}, 4_000, helperShutdownSchema)
     } catch {
       // Best effort.
     }
@@ -271,11 +300,11 @@ export class TorrentHelperClient {
     if (this.process) return
     if (this.starting) return this.starting
 
-    const command = resolveTorrentHelperCommand(this.paths)
+    const command = resolveTorrentHelperCommand(this.paths, this.dependencies)
     if (!command) {
       throw new TorrentHelperError(
         'TORRENT_UNAVAILABLE',
-        'The torrent engine is not installed. Run the torrent helper build step.',
+        'The torrent engine is not installed or failed integrity verification.',
       )
     }
 
@@ -285,6 +314,7 @@ export class TorrentHelperClient {
         stdio: ['pipe', 'pipe', 'pipe'],
         windowsHide: true,
         shell: false,
+        env: buildRestrictedEnvironment(),
       })
       this.process = child as ChildProcessWithoutNullStreams
 
@@ -337,6 +367,26 @@ export class TorrentHelperClient {
     return this.starting
   }
 
+  private rejectResolveFromRawData(rawData: unknown, eventName: string): void {
+    this.logger.warn('torrent_helper_invalid_event', { event: eventName })
+    if (typeof rawData !== 'object' || rawData === null) return
+    const requestId = (rawData as { requestId?: unknown }).requestId
+    if (typeof requestId !== 'string') return
+    const waiter = this.resolves.get(requestId)
+    if (!waiter) return
+    this.resolves.delete(requestId)
+    waiter.reject(
+      new TorrentHelperError(
+        'TORRENT_HELPER_ERROR',
+        'The torrent engine returned an invalid response.',
+      ),
+    )
+  }
+
+  private emitHelperEvent(event: HelperEvent): void {
+    for (const listener of this.listeners) listener(event)
+  }
+
   private handleLine(line: string): void {
     let parsed: unknown
     try {
@@ -345,68 +395,140 @@ export class TorrentHelperClient {
       this.logger.warn('torrent_helper_invalid_json')
       return
     }
-    if (typeof parsed !== 'object' || parsed === null) return
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return
 
-    if ('event' in parsed && typeof parsed.event === 'string') {
-      const event = parsed as HelperEvent
-      if (event.event === 'resolve.progress') {
-        const data = event.data as HelperResolveProgress
-        this.resolves.get(data.requestId)?.onProgress?.(data)
+    const record = parsed as Record<string, unknown>
+    if (typeof record.event === 'string') {
+      const eventName = record.event
+      const rawData = record.data
+      switch (eventName) {
+        case 'resolve.progress': {
+          const data = helperResolveProgressSchema.safeParse(rawData)
+          if (!data.success) {
+            this.logger.warn('torrent_helper_invalid_event', { event: eventName })
+            return
+          }
+          const progress: HelperResolveProgress = data.data
+          this.resolves.get(progress.requestId)?.onProgress?.(progress)
+          return
+        }
+        case 'resolve.ready': {
+          const data = helperResolveReadySchema.safeParse(rawData)
+          if (!data.success) {
+            this.rejectResolveFromRawData(rawData, eventName)
+            return
+          }
+          const waiter = this.resolves.get(data.data.requestId)
+          if (waiter) {
+            this.resolves.delete(data.data.requestId)
+            waiter.resolve({
+              preview: data.data.preview,
+              metadataPath: data.data.metadataPath,
+            })
+          }
+          return
+        }
+        case 'resolve.error':
+        case 'resolve.cancelled': {
+          const data = helperResolveTerminalSchema.safeParse(rawData)
+          if (!data.success) {
+            this.rejectResolveFromRawData(rawData, eventName)
+            return
+          }
+          const waiter = this.resolves.get(data.data.requestId)
+          if (waiter) {
+            this.resolves.delete(data.data.requestId)
+            waiter.reject(
+              new TorrentHelperError(
+                data.data.code ?? 'CANCELLED',
+                data.data.message ?? 'Torrent lookup cancelled.',
+              ),
+            )
+          }
+          return
+        }
+        case 'torrent.update': {
+          const data = helperTorrentStatusSchema.safeParse(rawData)
+          if (!data.success) {
+            this.logger.warn('torrent_helper_invalid_event', { event: eventName })
+            return
+          }
+          this.emitHelperEvent({ event: eventName, data: data.data })
+          return
+        }
+        case 'torrent.completed': {
+          const data = helperTorrentCompletedSchema.safeParse(rawData)
+          if (!data.success) {
+            this.logger.warn('torrent_helper_invalid_event', { event: eventName })
+            return
+          }
+          this.emitHelperEvent({ event: eventName, data: data.data })
+          return
+        }
+        case 'torrent.error': {
+          const data = helperTorrentErrorSchema.safeParse(rawData)
+          if (!data.success) {
+            this.logger.warn('torrent_helper_invalid_event', { event: eventName })
+            return
+          }
+          this.emitHelperEvent({ event: eventName, data: data.data })
+          return
+        }
+        default:
+          // session.ready / helper.ready are informational and not consumed.
+          return
+      }
+    }
+
+    if (typeof record.id !== 'string') return
+    const pending = this.pending.get(record.id)
+    if (!pending) return
+    this.pending.delete(record.id)
+    clearTimeout(pending.timer)
+    if (record.ok === true) {
+      const parsedData = pending.schema.safeParse(record.data)
+      if (!parsedData.success) {
+        this.logger.warn('torrent_helper_invalid_response', { method: pending.method })
+        pending.reject(
+          new TorrentHelperError(
+            'TORRENT_HELPER_ERROR',
+            'The torrent engine returned an invalid response.',
+          ),
+        )
         return
       }
-      if (event.event === 'resolve.ready') {
-        const data = event.data as {
-          requestId: string
-          preview: HelperPreview
-          metadataPath: string
-        }
-        const waiter = this.resolves.get(data.requestId)
-        if (waiter) {
-          this.resolves.delete(data.requestId)
-          waiter.resolve({ preview: data.preview, metadataPath: data.metadataPath })
-        }
-        return
-      }
-      if (event.event === 'resolve.error' || event.event === 'resolve.cancelled') {
-        const data = event.data as { requestId: string; code?: string; message?: string }
-        const waiter = this.resolves.get(data.requestId)
-        if (waiter) {
-          this.resolves.delete(data.requestId)
-          waiter.reject(
-            new TorrentHelperError(
-              data.code ?? 'CANCELLED',
-              data.message ?? 'Torrent lookup cancelled.',
-            ),
-          )
-        }
-        return
-      }
-      for (const listener of this.listeners) listener(event)
+      pending.resolve(parsedData.data)
       return
     }
-
-    const result = parsed as HelperResult<unknown>
-    if (typeof result.id !== 'string') return
-    const pending = this.pending.get(result.id)
-    if (!pending) return
-    this.pending.delete(result.id)
-    clearTimeout(pending.timer)
-    if (result.ok) {
-      pending.resolve(result.data)
-    } else {
+    if (record.ok === false) {
+      const rawError = record.error
+      const error =
+        typeof rawError === 'object' && rawError !== null
+          ? (rawError as { code?: unknown; message?: unknown })
+          : {}
       pending.reject(
         new TorrentHelperError(
-          result.error?.code ?? 'TORRENT_HELPER_ERROR',
-          result.error?.message ?? 'The torrent engine returned an error.',
+          typeof error.code === 'string' ? error.code : 'TORRENT_HELPER_ERROR',
+          typeof error.message === 'string'
+            ? error.message
+            : 'The torrent engine returned an error.',
         ),
       )
+      return
     }
+    pending.reject(
+      new TorrentHelperError(
+        'TORRENT_HELPER_ERROR',
+        'The torrent engine returned an invalid response.',
+      ),
+    )
   }
 
   private async request<T>(
     method: string,
     params: Record<string, unknown>,
     timeoutMs: number,
+    schema: ZodType<T>,
   ): Promise<T> {
     await this.ensureStarted()
     const child = this.process
@@ -419,6 +541,8 @@ export class TorrentHelperClient {
         reject(new TorrentHelperError('TORRENT_TIMEOUT', 'The torrent engine did not respond.'))
       }, timeoutMs)
       this.pending.set(id, {
+        method,
+        schema: schema as unknown as ResponseSchema,
         resolve: (value) => resolve(value as T),
         reject,
         timer,

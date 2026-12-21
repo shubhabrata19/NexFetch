@@ -34,10 +34,26 @@ export interface DependencyLocator {
   resolve(id: 'yt-dlp' | 'ffmpeg' | 'ffprobe'): { path: string; version: string | null } | null
 }
 
+/**
+ * Opaque, single-request network connection pin returned by a URL access
+ * guard. The HTTP engine hands `dispatcher` to fetch() and calls `release()`
+ * once the response body has been consumed or discarded.
+ */
+export interface UrlConnectionPin {
+  dispatcher: unknown
+  release(): Promise<void>
+}
+
+/** Validates a URL (every redirect hop included) before it is contacted. */
+export interface UrlNetworkGuard {
+  authorize(url: URL): Promise<UrlConnectionPin>
+}
+
 export interface EngineContext {
   signal: AbortSignal
   logger: EngineLogger
   dependencies: DependencyLocator
+  networkGuard?: UrlNetworkGuard
 }
 
 export interface EngineRunContext extends EngineContext {
@@ -82,7 +98,7 @@ export interface EnginePreviewData {
 export interface EngineSelection {
   engineId: EngineId
   data: unknown
-  requiredDependencies: readonly ('yt-dlp' | 'ffmpeg' | 'ffprobe')[]
+  requiredDependencies: readonly ('yt-dlp' | 'ffmpeg' | 'ffprobe' | 'torrent-helper')[]
   filenameBase: string
   details: EngineDetails | null
   verification: {

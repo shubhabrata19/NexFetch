@@ -4,6 +4,7 @@ import type { Settings, SettingsPatch } from '@shared/ipc/contracts'
 import { settingsSchema } from '@shared/validation/settings'
 import { JsonSettingsRepository } from '../storage/settings-repository'
 import type { SettingsRepository } from '../storage/settings-repository'
+import { restrictFilePermissions } from './private-fs'
 
 export interface SettingsLogger {
   warn(message: string, context?: Record<string, unknown>): void
@@ -26,7 +27,7 @@ export function createDefaultSettings(defaultDownloadDirectory: string): Setting
     maxDownloadRateBytesPerSecond: 0,
     maxUploadRateBytesPerSecond: 0,
     torrentConnectionProfile: 'high',
-    torrentNATMapping: true,
+    torrentNATMapping: false,
     torrentSeedAfterComplete: false,
     resumeIncompleteDownloads: true,
     theme: 'system',
@@ -133,7 +134,9 @@ export class SettingsService {
 
   private preservePath(filePath: string, suffix = 'corrupt'): void {
     try {
-      renameSync(filePath, `${filePath}.${suffix}-${Date.now()}`)
+      const target = `${filePath}.${suffix}-${Date.now()}`
+      renameSync(filePath, target)
+      restrictFilePermissions(target)
     } catch {
       // Nothing to preserve, or the file could not be moved.
     }

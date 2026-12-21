@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, renameSync } from 'node:fs'
+import { existsSync, renameSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { ensurePrivateDirectory, restrictFilePermissions } from '../services/private-fs'
 
 export interface SqliteLogger {
   info(message: string, context?: Record<string, unknown>): void
@@ -38,11 +39,12 @@ export class SqliteDatabase {
   open(): void {
     if (this.database) return
     if (!isMemoryDatabase(this.options.filePath)) {
-      mkdirSync(dirname(this.options.filePath), { recursive: true })
+      ensurePrivateDirectory(dirname(this.options.filePath))
     }
 
     try {
       this.database = this.openDatabase(this.options.filePath)
+      this.restrictDatabaseFiles()
     } catch (error) {
       if (isMemoryDatabase(this.options.filePath) || !existsSync(this.options.filePath)) {
         throw error
@@ -52,6 +54,7 @@ export class SqliteDatabase {
       try {
         this.moveCorruptFiles(corruptPath)
         this.database = this.openDatabase(this.options.filePath)
+        this.restrictDatabaseFiles()
         this.options.logger?.warn('sqlite_database_replaced', {
           corruptPath,
           error: error instanceof Error ? error.message : String(error),
@@ -134,9 +137,10 @@ export class SqliteDatabase {
    */
   backupTo(targetPath: string): void {
     if (isMemoryDatabase(this.options.filePath)) return
-    mkdirSync(dirname(targetPath), { recursive: true })
+    ensurePrivateDirectory(dirname(targetPath))
     const escaped = targetPath.replace(/'/g, "''")
     this.requireDatabase().exec(`VACUUM INTO '${escaped}'`)
+    restrictFilePermissions(targetPath)
   }
 
   private openDatabase(filePath: string): DatabaseSync {
@@ -157,11 +161,21 @@ export class SqliteDatabase {
 
   private moveCorruptFiles(targetBase: string): void {
     renameSync(this.options.filePath, targetBase)
+    restrictFilePermissions(targetBase)
     for (const suffix of ['-wal', '-shm']) {
       const sidecar = `${this.options.filePath}${suffix}`
       if (existsSync(sidecar)) {
         renameSync(sidecar, `${targetBase}${suffix}`)
+        restrictFilePermissions(`${targetBase}${suffix}`)
       }
+    }
+  }
+
+  private restrictDatabaseFiles(): void {
+    if (isMemoryDatabase(this.options.filePath)) return
+    restrictFilePermissions(this.options.filePath)
+    for (const suffix of ['-wal', '-shm']) {
+      restrictFilePermissions(`${this.options.filePath}${suffix}`)
     }
   }
 

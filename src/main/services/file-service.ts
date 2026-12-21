@@ -5,6 +5,8 @@ import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path
 import { DomainError } from '@shared/domain/errors'
 import type { DownloadJob, JobOutput } from '@shared/domain/job'
 import { addConflictSuffix, sanitizeFilenameBase } from '@shared/security/filename'
+import { resolveTorrentSaveLayout } from './torrent-save-layout'
+import { isRiskyExtension, markFileOfTheWeb } from './zone-identifier'
 
 export interface EngineOutputLocation {
   kind: 'file' | 'directory'
@@ -111,8 +113,7 @@ export class FileService {
     const result: DeleteTorrentFilesResult = { deletedFiles: 0, deletedBytes: 0, failures: [] }
     if (!details) return result
 
-    const multiFile = details.files.length > 1
-    const saveRoot = resolve(multiFile ? dirname(job.destination) : job.destination)
+    const saveRoot = resolveTorrentSaveLayout(job.destination, details.files).saveRoot
     const destination = resolve(job.destination)
 
     const candidates = new Set<string>()
@@ -192,6 +193,13 @@ export class FileService {
     }
   }
 
+  /** Best-effort Mark-of-the-Web for risky torrent payload file types. */
+  async markRiskyFiles(files: ReadonlyArray<{ path: string }>): Promise<void> {
+    for (const file of files) {
+      if (isRiskyExtension(file.path)) await markFileOfTheWeb(file.path)
+    }
+  }
+
   async finalizeOutput(
     output: EngineOutputLocation,
     workspace: string,
@@ -226,6 +234,9 @@ export class FileService {
       await rm(output.path, { recursive: true, force: true })
     }
 
+    if (output.kind === 'file') {
+      await markFileOfTheWeb(target)
+    }
     const finalInfo = await stat(target)
     return {
       directory: destination,

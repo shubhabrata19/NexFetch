@@ -7,7 +7,7 @@ import type {
   TorrentResolvedSelection,
 } from '@shared/domain/torrent'
 import { TORRENT_FILE_PRIORITY } from '@shared/domain/torrent'
-import { TorrentEngine } from '@main/engines/torrent/torrent-engine'
+import { TorrentEngine, torrentEnginePreview } from '@main/engines/torrent/torrent-engine'
 import type { TorrentHelperClient } from '@main/engines/torrent/helper-client'
 import type { HelperTorrentStatus } from '@main/engines/torrent/helper-types'
 import type { Logger } from '@main/services/logger'
@@ -96,8 +96,7 @@ function selectionFor(
 
 function legacySelection(details: TorrentJobDetails): EngineSelection {
   const selection = selectionFor(details, [4, 0])
-  const { filePriorities: _filePriorities, ...legacy } =
-    selection.data as TorrentResolvedSelection
+  const { filePriorities: _filePriorities, ...legacy } = selection.data as TorrentResolvedSelection
   void _filePriorities
   return { ...selection, data: legacy as TorrentResolvedSelection }
 }
@@ -153,11 +152,7 @@ function statusFor(): HelperTorrentStatus {
 }
 
 function createEngine(helper: Partial<TorrentHelperClient> = {}): TorrentEngine {
-  return new TorrentEngine(
-    helper as TorrentHelperClient,
-    {} as SettingsService,
-    logger,
-  )
+  return new TorrentEngine(helper as TorrentHelperClient, {} as SettingsService, logger)
 }
 
 describe('torrent file priorities', () => {
@@ -200,11 +195,9 @@ describe('torrent file priorities', () => {
     const details = detailsFor('Sintel/a.mkv', 'Sintel/b.mkv')
     const engine = createEngine()
 
-    const updated = await engine.setFilePriorities(
-      jobFor(),
-      selectionFor(details, [4, 0]),
-      [2, 2] as unknown as TorrentFilePriority[],
-    )
+    const updated = await engine.setFilePriorities(jobFor(), selectionFor(details, [4, 0]), [
+      2, 2,
+    ] as unknown as TorrentFilePriority[])
 
     expect((updated.data as TorrentResolvedSelection).filePriorities).toEqual([4, 4])
   })
@@ -252,6 +245,43 @@ describe('torrent file priorities', () => {
     await engine.setFilePriorities(jobFor(), selectionFor(details, [4, 0]), [1, 7])
 
     expect(calls).toEqual([{ infoHash: INFO_HASH, filePriorities: [1, 7] }])
+  })
+
+  it('requires the integrity-checked torrent helper for new selections', () => {
+    const details = detailsFor('Sintel/a.mkv')
+    const engine = new TorrentEngine(
+      {} as TorrentHelperClient,
+      {
+        get: () => ({
+          maxDownloadRateBytesPerSecond: 0,
+          maxUploadRateBytesPerSecond: 0,
+          torrentSeedAfterComplete: false,
+        }),
+      } as unknown as SettingsService,
+      logger,
+    )
+    const preview = {
+      title: 'Sintel',
+      totalBytes: 10,
+      files: details.files,
+      fileCount: 1,
+      infoHash: INFO_HASH,
+      hashVersion: 1 as const,
+      isPrivate: false,
+      trackers: [],
+      sourceKind: 'file' as const,
+      createdAt: null,
+      createdBy: null,
+      comment: null,
+      webSeedCount: 0,
+    }
+
+    const selection = engine.resolveSelection(
+      torrentEnginePreview(preview, 'C:/metadata.torrent'),
+      { fileIndices: [0] },
+    )
+
+    expect(selection.requiredDependencies).toEqual(['torrent-helper'])
   })
 
   it('fills priorities from legacy fileIndices when starting a job', async () => {

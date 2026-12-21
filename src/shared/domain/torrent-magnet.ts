@@ -1,4 +1,5 @@
 import { parseTorrentInfoHash } from './torrent-hash'
+import { isBlockedIpLiteral } from '../security/ip-literal'
 
 /** Maximum accepted magnet URI length before parsing is refused. */
 export const MAX_MAGNET_LENGTH = 8192
@@ -42,6 +43,16 @@ function cleanTrackers(values: string[]): string[] {
     try {
       const url = new URL(tracker)
       if (!TRACKER_SCHEMES.has(url.protocol)) continue
+      if (url.username.length > 0 || url.password.length > 0) continue
+      const host = url.hostname.toLowerCase()
+      if (
+        host === 'localhost' ||
+        host.endsWith('.localhost') ||
+        host.endsWith('.local') ||
+        isBlockedIpLiteral(host)
+      ) {
+        continue
+      }
     } catch {
       continue
     }

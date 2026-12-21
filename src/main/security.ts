@@ -1,23 +1,5 @@
 import type { Session, WebContents } from 'electron'
-
-function buildContentSecurityPolicy(isDev: boolean): string {
-  const scriptSources = isDev ? "'self' 'unsafe-inline' 'unsafe-eval'" : "'self'"
-  const connectSources = isDev ? "'self' http://localhost:* ws://localhost:*" : "'self'"
-
-  return [
-    "default-src 'self'",
-    `script-src ${scriptSources}`,
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: https://i.ytimg.com https://img.youtube.com",
-    "font-src 'self' data:",
-    `connect-src ${connectSources}`,
-    "media-src 'none'",
-    "object-src 'none'",
-    "base-uri 'self'",
-    "form-action 'none'",
-    "frame-ancestors 'none'",
-  ].join('; ')
-}
+import { buildContentSecurityPolicy } from '@shared/security/csp'
 
 export function configureSession(session: Session, isDev: boolean): void {
   const csp = buildContentSecurityPolicy(isDev)

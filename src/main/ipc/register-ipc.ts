@@ -44,6 +44,7 @@ import type { DependencyService } from '../services/dependency-service'
 import type { Logger } from '../services/logger'
 import type { SettingsService } from '../services/settings-service'
 import { isSafeExternalUrl } from '../security'
+import { PathApprovalPolicy } from '../security/path-approval'
 
 const RELEASES_URL = 'https://github.com/shubhabrata19/NexFetch/releases/latest'
 
@@ -92,6 +93,7 @@ const INVOKE_CHANNELS = [
   IPC.jobsRemove,
   IPC.jobsOpenLocation,
   IPC.torrentsSetLimits,
+  IPC.torrentsSetFilePriorities,
   IPC.torrentsFindMorePeers,
   IPC.torrentsVerify,
 ] as const
@@ -134,6 +136,24 @@ export function registerIpc(dependencies: IpcDependencies): () => void {
   const previewControllers = new Map<string, AbortController>()
   const sourcePreviewControllers = new Map<string, AbortController>()
   const torrentPreviewControllers = new Map<string, AbortController>()
+  const pathPolicy = new PathApprovalPolicy()
+  pathPolicy.addApprovedDirectory(settings.get().downloadDirectory)
+  for (const job of downloadManager.listJobs()) {
+    // Destinations persisted by earlier sessions were approved when created.
+    pathPolicy.addApprovedDirectory(job.destination)
+  }
+
+  const assertDestinationAllowed = (destination: string): void => {
+    if (!isAbsolute(destination)) {
+      throw new DomainError('INVALID_REQUEST', 'Choose an absolute download folder.')
+    }
+    if (!pathPolicy.isDestinationAllowed(destination)) {
+      throw new DomainError(
+        'PERMISSION_DENIED',
+        'Choose a download folder using the folder picker.',
+      )
+    }
+  }
 
   const isTrustedSender = (event: IpcMainInvokeEvent): boolean => {
     const window = getWindow()
@@ -205,6 +225,12 @@ export function registerIpc(dependencies: IpcDependencies): () => void {
       if (!isAbsolute(patch.downloadDirectory)) {
         throw new DomainError('INVALID_REQUEST', 'Choose an absolute download folder.')
       }
+      if (!pathPolicy.isDirectoryApproved(patch.downloadDirectory)) {
+        throw new DomainError(
+          'PERMISSION_DENIED',
+          'Choose a download folder using the folder picker.',
+        )
+      }
       try {
         await mkdir(patch.downloadDirectory, { recursive: true })
       } catch {
@@ -216,6 +242,9 @@ export function registerIpc(dependencies: IpcDependencies): () => void {
     }
 
     const updated = settings.update(patch)
+    if (patch.downloadDirectory !== undefined) {
+      pathPolicy.addApprovedDirectory(updated.downloadDirectory)
+    }
     nativeTheme.themeSource = updated.theme
     getWindow()?.setBackgroundColor(
       appearanceBackground(updated.theme, updated.lightSkin, nativeTheme.shouldUseDarkColors),
@@ -237,7 +266,8 @@ export function registerIpc(dependencies: IpcDependencies): () => void {
     })
 
     if (result.canceled || result.filePaths.length === 0) return null
-    return result.filePaths[0] ?? null
+    const chosen = result.filePaths[0]
+    return chosen ? pathPolicy.approveDirectoryFromDialog(chosen) : null
   })
 
   handle<void, null>(IPC.openDestination, null, async () => {
@@ -360,10 +390,14 @@ export function registerIpc(dependencies: IpcDependencies): () => void {
       filters: [{ name: 'Torrent files', extensions: ['torrent'] }],
     })
     if (result.canceled || result.filePaths.length === 0) return null
-    return result.filePaths[0] ?? null
+    const chosen = result.filePaths[0]
+    return chosen ? pathPolicy.approveTorrentFileFromDialog(chosen) : null
   })
 
   handle(IPC.torrentPreviewFile, torrentPreviewFileRequestSchema, async (request) => {
+    if (!pathPolicy.isTorrentFileApproved(request.path)) {
+      throw new DomainError('PERMISSION_DENIED', 'Choose a .torrent file using the file picker.')
+    }
     const controller = new AbortController()
     torrentPreviewControllers.set(request.requestId, controller)
     try {
@@ -393,11 +427,15 @@ export function registerIpc(dependencies: IpcDependencies): () => void {
     return null
   })
 
-  handle(IPC.jobsCreate, createJobRequestSchema, (request) => downloadManager.createJob(request))
+  handle(IPC.jobsCreate, createJobRequestSchema, (request) => {
+    assertDestinationAllowed(request.destination)
+    return downloadManager.createJob(request)
+  })
 
-  handle(IPC.jobsStartSetup, torrentSetupUpdateSchema, (request) =>
-    downloadManager.startSetup(request as TorrentSetupUpdateRequest),
-  )
+  handle(IPC.jobsStartSetup, torrentSetupUpdateSchema, (request) => {
+    assertDestinationAllowed(request.destination)
+    return downloadManager.startSetup(request as TorrentSetupUpdateRequest)
+  })
 
   handle<void, DownloadJob[]>(IPC.jobsList, null, () => downloadManager.listJobs())
 

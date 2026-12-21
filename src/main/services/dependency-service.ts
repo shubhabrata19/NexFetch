@@ -15,6 +15,7 @@ import type {
   DependencySource,
   DependencyStatus,
 } from '@shared/ipc/contracts'
+import { buildRestrictedEnvironment } from './process-runner'
 
 interface DependencyLogger {
   info(message: string, context?: Record<string, unknown>): void
@@ -46,6 +47,8 @@ interface BinaryManifest {
 interface DependencyServiceOptions {
   bundledRoot: string
   allowEnvOverrides: boolean
+  /** Packaged builds must fail closed when a bundled binary is not hash-pinned. */
+  requirePinnedBinaries?: boolean
   logger?: DependencyLogger
 }
 
@@ -160,6 +163,20 @@ export class DependencyService {
     const envOverride = this.options.allowEnvOverrides ? process.env[ENV_KEYS[id]] : undefined
     const pinned = this.platformArtifacts[id]
     const bundledPath = this.bundledPath(id)
+    const strict = this.options.requirePinnedBinaries === true
+
+    if (strict) {
+      if (
+        !this.manifest ||
+        !this.platformArtifacts ||
+        !pinned ||
+        typeof pinned.sha256 !== 'string' ||
+        pinned.sha256.length === 0
+      ) {
+        this.logger().warn('binary_integrity_blocked', { id, reason: 'missing_pin' })
+        return null
+      }
+    }
 
     // A pinned binary that no longer matches the manifest must never run, even
     // if another copy exists on PATH. Development overrides remain explicit.
@@ -174,15 +191,23 @@ export class DependencyService {
     if (envOverride) candidates.push({ path: envOverride, source: 'env' })
     candidates.push({ path: bundledPath, source: 'bundled' })
 
-    const pathValue = process.env.PATH ?? ''
-    for (const directory of pathValue.split(delimiter)) {
-      const normalized = directory.trim().replace(/^"(.*)"$/, '$1')
-      if (normalized.length > 0) {
-        candidates.push({ path: join(normalized, executableName(id)), source: 'system' })
+    if (!strict) {
+      const pathValue = process.env.PATH ?? ''
+      for (const directory of pathValue.split(delimiter)) {
+        const normalized = directory.trim().replace(/^"(.*)"$/, '$1')
+        if (normalized.length > 0) {
+          candidates.push({ path: join(normalized, executableName(id)), source: 'system' })
+        }
       }
     }
 
-    return candidates.find((candidate) => isExecutableFile(candidate.path)) ?? null
+    const resolved = candidates.find((candidate) => isExecutableFile(candidate.path)) ?? null
+    if (!resolved) return null
+    if (strict && !this.integrity.get(resolved.path)?.ok) {
+      this.logger().warn('binary_integrity_blocked', { id, path: resolved.path, reason: 'unverified' })
+      return null
+    }
+    return resolved
   }
 
   private async runIntegrityVerification(): Promise<void> {
@@ -239,6 +264,13 @@ export class DependencyService {
     if (pinned?.sha256 && isExecutableFile(bundledPath) && !this.integrity.get(bundledPath)?.ok) {
       return { id, state: 'error', version: null, source: 'bundled' }
     }
+    if (
+      this.options.requirePinnedBinaries === true &&
+      isExecutableFile(bundledPath) &&
+      (!pinned || typeof pinned.sha256 !== 'string' || pinned.sha256.length === 0)
+    ) {
+      return { id, state: 'error', version: null, source: 'bundled' }
+    }
 
     const resolved = this.resolveExecutable(id)
     if (!resolved) {
@@ -275,6 +307,7 @@ export class DependencyService {
         shell: false,
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
+        env: buildRestrictedEnvironment(),
       })
 
       // PyInstaller one-file binaries such as yt-dlp can take several seconds to

@@ -1,15 +1,16 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createHash } from 'node:crypto'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { gzipSync } from 'node:zlib'
 import { DomainError } from '@shared/domain/errors'
 import type { EngineRunContext } from '@shared/domain/engine'
 import type { HttpResolvedSelection } from '@shared/domain/http'
 import type { DownloadJob } from '@shared/domain/job'
-import { HttpEngine } from '@main/engines/http/http-engine'
+import { HttpEngine, type HttpEngineOptions } from '@main/engines/http/http-engine'
 
 const temporaryDirectories: string[] = []
 const servers: Array<{ close: () => Promise<void> }> = []
@@ -73,8 +74,12 @@ function fakeJob(): DownloadJob {
   }
 }
 
-async function createSelection(url: string, checksumExpectedHex?: string) {
-  const engine = new HttpEngine()
+async function createSelection(
+  url: string,
+  checksumExpectedHex?: string,
+  options?: HttpEngineOptions,
+) {
+  const engine = new HttpEngine(options)
   const preview = await engine.preview(
     { kind: 'http', url, host: new URL(url).host },
     {
@@ -225,6 +230,52 @@ describe('HTTP engine', () => {
         'Content-Type': 'text/plain',
         'Content-Length': body.length,
         'Accept-Ranges': 'bytes',
+        ETag: '"v1"',
+      })
+      response.end(body)
+    })
+
+    const workspace = createWorkspace()
+    const { engine, selection } = await createSelection(url)
+    const data = selection.data as HttpResolvedSelection
+    writeFileSync(join(workspace, 'download.part'), body.subarray(0, 10))
+    writeFileSync(
+      join(workspace, 'resume.json'),
+      JSON.stringify({
+        version: 1,
+        url: data.url,
+        etag: '"v1"',
+        lastModified: null,
+        totalBytes: body.length,
+        contentType: 'text/plain',
+        updatedAt: new Date().toISOString(),
+      }),
+    )
+
+    const result = await engine.start(
+      fakeJob(),
+      runContext({
+        selection,
+        workspaceDir: workspace,
+        signal: new AbortController().signal,
+      }),
+    )
+
+    expect(await readFile(result.output.path)).toEqual(body)
+    expect(requests).toBe(3)
+  })
+
+  it('does not send a Range request without an ETag or Last-Modified validator', async () => {
+    const body = Buffer.from('partial data without a resume validator')
+    const rangedRequests: Array<string | undefined> = []
+    let requests = 0
+    const url = await startServer((request, response) => {
+      requests += 1
+      rangedRequests.push(request.headers.range)
+      response.writeHead(200, {
+        'Content-Type': 'text/plain',
+        'Content-Length': body.length,
+        'Accept-Ranges': 'bytes',
       })
       response.end(body)
     })
@@ -256,7 +307,8 @@ describe('HTTP engine', () => {
     )
 
     expect(await readFile(result.output.path)).toEqual(body)
-    expect(requests).toBe(3)
+    expect(requests).toBe(2)
+    expect(rangedRequests).toEqual([undefined, undefined])
   })
 
   it('uses the Content-Disposition filename and sanitizes it', async () => {
@@ -339,6 +391,137 @@ describe('HTTP engine', () => {
         }),
       ),
     ).rejects.toMatchObject({ code: 'CHECKSUM_MISMATCH' })
+  })
+
+  it('rejects compressed responses instead of transparently decompressing them', async () => {
+    const compressed = gzipSync(Buffer.from('compressed payload'))
+    const url = await startServer((request, response) => {
+      if (request.method === 'HEAD') {
+        response.writeHead(200, { 'Content-Type': 'text/plain', 'Content-Length': 4096 })
+        response.end()
+        return
+      }
+      response.writeHead(200, { 'Content-Type': 'text/plain', 'Content-Encoding': 'gzip' })
+      response.end(compressed)
+    })
+
+    const workspace = createWorkspace()
+    const { engine, selection } = await createSelection(`${url}/file`)
+
+    await expect(
+      engine.start(
+        fakeJob(),
+        runContext({
+          selection,
+          workspaceDir: workspace,
+          signal: new AbortController().signal,
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'UNSUPPORTED_SOURCE' })
+    expect(existsSync(join(workspace, 'download.part'))).toBe(false)
+    expect(existsSync(join(workspace, 'file.txt'))).toBe(false)
+  })
+
+  it('stops a response that sends more bytes than the previewed length', async () => {
+    const url = await startServer((request, response) => {
+      if (request.method === 'HEAD') {
+        response.writeHead(200, {
+          'Content-Type': 'text/plain',
+          'Content-Length': 100,
+          'Accept-Ranges': 'bytes',
+          ETag: '"v1"',
+        })
+        response.end()
+        return
+      }
+      response.writeHead(200, { 'Content-Type': 'text/plain' })
+      response.end(Buffer.alloc(4096, 0x61))
+    })
+
+    const workspace = createWorkspace()
+    const { engine, selection } = await createSelection(`${url}/file`)
+
+    await expect(
+      engine.start(
+        fakeJob(),
+        runContext({
+          selection,
+          workspaceDir: workspace,
+          signal: new AbortController().signal,
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'NETWORK_ERROR' })
+    expect(existsSync(join(workspace, 'download.part'))).toBe(false)
+  })
+
+  it('caps downloads that never declare a total size', async () => {
+    const url = await startServer((request, response) => {
+      response.writeHead(200, { 'Content-Type': 'application/octet-stream' })
+      if (request.method === 'HEAD') {
+        response.end()
+        return
+      }
+      response.end(Buffer.alloc(4096, 0x62))
+    })
+
+    const workspace = createWorkspace()
+    const { engine, selection } = await createSelection(`${url}/blob`, undefined, {
+      unknownLengthLimitBytes: 1024,
+      diskMarginBytes: 0,
+      freeBytes: async () => 1_000_000,
+    })
+
+    await expect(
+      engine.start(
+        fakeJob(),
+        runContext({
+          selection,
+          workspaceDir: workspace,
+          signal: new AbortController().signal,
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'NETWORK_ERROR' })
+    expect(existsSync(join(workspace, 'download.part'))).toBe(false)
+  })
+
+  it('stops streaming when free space drops below the safety margin', async () => {
+    const body = Buffer.alloc(8192, 0x63)
+    const url = await startServer((request, response) => {
+      const headers = {
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': body.length,
+        'Accept-Ranges': 'bytes',
+        ETag: '"v1"',
+      }
+      response.writeHead(200, headers)
+      if (request.method === 'HEAD') {
+        response.end()
+        return
+      }
+      response.end(body)
+    })
+
+    let calls = 0
+    const workspace = createWorkspace()
+    const { engine, selection } = await createSelection(`${url}/file`, undefined, {
+      diskMarginBytes: 10,
+      freeSpaceCheckIntervalBytes: 1024,
+      freeBytes: async () => {
+        calls += 1
+        return calls === 1 ? 1_000_000 : 5
+      },
+    })
+
+    await expect(
+      engine.start(
+        fakeJob(),
+        runContext({
+          selection,
+          workspaceDir: workspace,
+          signal: new AbortController().signal,
+        }),
+      ),
+    ).rejects.toMatchObject({ code: 'DISK_FULL' })
   })
 
   it('rejects an HTML page instead of downloading it as a file', async () => {

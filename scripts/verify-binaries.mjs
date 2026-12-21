@@ -52,6 +52,30 @@ function isSafeFileName(value) {
   )
 }
 
+function checkDurableFfmpegSnapshotUrl(value, label) {
+  let url
+  try {
+    url = new URL(value)
+  } catch {
+    return
+  }
+  if (url.hostname.toLowerCase() !== 'github.com') return
+  const match =
+    /^\/FFmpeg-Builds\/FFmpeg-Builds\/releases\/download\/autobuild-(\d{4})-(\d{2})-(\d{2})-[^/]+\//.exec(
+      url.pathname,
+    )
+  if (!match) return
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  const lastDayOfMonth = new Date(Date.UTC(year, month, 0)).getUTCDate()
+  if (day !== lastDayOfMonth) {
+    problems.push(
+      `${label}: FFmpeg-Builds daily autobuilds are pruned after roughly two weeks; pin a retained month-end snapshot (last day of the month) instead (${value}).`,
+    )
+  }
+}
+
 function checkHttpsUrl(value, label) {
   try {
     const url = new URL(value)
@@ -66,6 +90,7 @@ function checkHttpsUrl(value, label) {
         `${label}: URL must reference an immutable release tag, not a rolling "latest" tag (${value}).`,
       )
     }
+    checkDurableFfmpegSnapshotUrl(value, label)
   } catch {
     problems.push(`${label}: invalid URL (${String(value)}).`)
   }

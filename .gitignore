@@ -2,6 +2,8 @@ node_modules/
 out/
 release/
 dist/
+build/binaries.manifest.json
+build/torrent-helper-build.json
 coverage/
 .venv-torrent-helper/
 *.log

@@ -69,13 +69,35 @@ details.
   derived from a host-validated input.
 - Magnet URIs are parsed locally. Only the canonical info hash, a sanitized
   display name, and scheme-filtered trackers cross the process boundary; the
-  helper rejects trackers that resolve to private or local hosts.
+  helper rejects trackers that resolve to private/local hosts, IPv4-mapped IPv6
+  and NAT64/6to4/Teredo addresses, fails closed on DNS errors, and applies the
+  same ranges to the libtorrent IP filter. DHT-resolved metadata is validated
+  and sanitized before it is cached or previewed.
+- Torrent metadata must use a single shared top-level folder; entries with
+  mixed roots or symbolic-link attributes are rejected by the helper and the
+  desktop save-layout logic defensively refuses the parent-directory layout
+  branch for mixed roots.
 - The torrent helper is spawned by the main process and communicates over
-  stdin/stdout only. It has no sockets, HTTP API, or web UI.
+  stdin/stdout only. It has no sockets, HTTP API, or web UI. Every helper
+  response and event is runtime-validated with Zod schemas before use. Helper
+  resolution goes through `DependencyService`, so packaged builds only spawn
+  the hash-verified bundled executable.
 - Bundled yt-dlp/FFmpeg/ffprobe binaries are pinned in
   [`resources/binaries.manifest.json`](../resources/binaries.manifest.json),
   verified during fetch, and re-hashed at startup. The locally built torrent
-  helper is presence-checked but not hash-pinned.
+  helper is pinned through a hash-locked Python requirements file and a
+  fresh-build stamp (`build/torrent-helper-build.json`) that
+  `scripts/before-pack.cjs` verifies before hashing the helper into the
+  generated manifest; packaged builds require a verified pin for every bundled
+  tool and never fall back to PATH or development overrides.
+- HTTP downloads validate every redirect hop, reject HTTPS-to-HTTP downgrade
+  hops, refuse transparently compressed responses, enforce the previewed size
+  (and a hard ceiling for unknown-length bodies), and re-check free space while
+  streaming. Loopback/private/link-local/transition addresses require approval
+  bound to the host and its exact resolved address set; cloud metadata
+  addresses are denied. Connections are pinned to the validated DNS result.
+  Renderer-supplied destinations and `.torrent` paths must come from native
+  pickers or approved roots.
 
 ## Persistence
 
@@ -88,15 +110,25 @@ SQLite schema (`src/main/storage/migrations.ts`):
 - `meta` — migration markers (for example, one-time JSON job import).
 
 Schema upgrades create a `VACUUM INTO` backup before migrating. A corrupt database
-is moved aside and recreated rather than crashing the app.
+is moved aside and recreated rather than crashing the app. App-owned data files
+and directories use owner-only permissions on POSIX, archived
+`.corrupt`/`.migrated`/`backup` artifacts are pruned after 30 days (the newest
+copy of each kind is kept), and cached torrent metadata is removed when its last
+referencing job is deleted and during startup cleanup.
 
 ## Security baseline
 
 - `app.enableSandbox()`, `contextIsolation: true`, `nodeIntegration: false`,
   `sandbox: true`.
-- Strict production CSP injected through `session.webRequest.onHeadersReceived`;
-  all permission requests denied.
+- Packaged builds serve the renderer from the privileged `app://nexfetch`
+  scheme with path-confinement checks, a built-in CSP `<meta>` tag, and a CSP
+  response header (development uses the Vite server with header delivery); all
+  permission requests are denied.
 - New windows, external navigation, and webviews blocked.
+- Electron fuses disable `ELECTRON_RUN_AS_NODE`, `NODE_OPTIONS`, CLI inspector
+  arguments, and extra `file://` privileges, enable cookie encryption, and
+  require only `app.asar` with embedded ASAR integrity validation; release CI
+  verifies the fuse wire with `scripts/verify-fuses.mjs`.
 - IPC handlers verify sender ID and main-frame identity, then Zod-validate.
 - Errors returned to the renderer are generic; diagnostics stay in local logs.
 - The logger redacts token/secret/password/cookie/authorization/api-key keys and
