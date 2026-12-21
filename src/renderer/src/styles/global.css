@@ -638,7 +638,11 @@ button:disabled {
 
 .main-scroll::-webkit-scrollbar,
 .queue-rail-body::-webkit-scrollbar,
-.download-panel-body::-webkit-scrollbar {
+.download-panel-body::-webkit-scrollbar,
+.torrents-list-body::-webkit-scrollbar,
+.torrent-detail-body::-webkit-scrollbar,
+.torrent-file-list::-webkit-scrollbar,
+.torrent-peer-scroll::-webkit-scrollbar {
   display: none;
   width: 0;
   height: 0;
@@ -3489,8 +3493,8 @@ body:has(.page--torrents) .toast {
   min-height: 0;
   padding-right: 2px;
   overflow-y: auto;
-  scrollbar-gutter: stable;
-  scrollbar-color: var(--border) transparent;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
 .torrents-list-empty {
@@ -3728,8 +3732,8 @@ body:has(.page--torrents) .toast {
   padding: 18px 22px 22px;
   overflow-x: hidden;
   overflow-y: auto;
-  scrollbar-gutter: stable;
-  scrollbar-color: var(--border) transparent;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
 .torrent-setup-section {
@@ -4009,8 +4013,46 @@ body:has(.page--torrents) .toast {
   margin: 0;
 }
 
+.speed-graph-plot {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
+.speed-graph-y-axis {
+  position: relative;
+  flex: 0 0 58px;
+  min-height: 0;
+  color: var(--muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.speed-graph-y-tick {
+  position: absolute;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  transform: translateY(-50%);
+}
+
+.speed-graph-y-mark {
+  flex: 0 0 auto;
+  width: 4px;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.7;
+}
+
 .speed-graph-canvas {
   position: relative;
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   background: var(--surface-2);
   border: 1px solid var(--border);
@@ -4117,10 +4159,10 @@ body:has(.page--torrents) .toast {
   max-height: 330px;
   overflow-x: hidden;
   overflow-y: auto;
-  scrollbar-gutter: stable;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  scrollbar-color: var(--border) transparent;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
 .torrent-file-row {
@@ -4541,9 +4583,34 @@ body:has(.page--torrents) .toast {
   padding: 8px 10px;
 }
 
+.torrent-table--peers {
+  display: flex;
+  flex-direction: column;
+  height: clamp(228px, 36vh, 340px);
+}
+
 .torrent-table--peers .torrent-table-head,
 .torrent-table--peers .torrent-table-row {
+  flex: 0 0 auto;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 70px 70px 70px 50px;
+}
+
+.torrent-table--peers .torrent-table-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.torrent-peer-scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
 .torrent-table-head {
@@ -4626,6 +4693,16 @@ body:has(.page--torrents) .toast {
   background: var(--surface-2);
   border: 1px dashed var(--border);
   border-radius: var(--radius-sm);
+}
+
+.torrent-peer-empty {
+  display: grid;
+  flex: 1 0 auto;
+  padding: 24px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  place-items: center;
 }
 
 .torrent-discovery {
@@ -4798,6 +4875,14 @@ body:has(.page--torrents) .toast {
   }
 
   .torrent-table {
+    overflow-x: auto;
+  }
+
+  .torrent-table--peers {
+    overflow: hidden;
+  }
+
+  .torrent-peer-scroll {
     overflow-x: auto;
   }
 

@@ -81,6 +81,32 @@ export interface SpeedSummary {
   averageUpload: number
 }
 
+export interface SpeedAxis {
+  max: number
+  ticks: number[]
+}
+
+const MINIMUM_AXIS_SPEED = 1024
+const AXIS_STEPS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1024] as const
+
+/**
+ * Rounds the peak up to a readable binary speed ceiling and returns three
+ * evenly spaced labels: top, midpoint, and zero.
+ */
+export function buildSpeedAxis(peakBytesPerSecond: number): SpeedAxis {
+  const peak =
+    Number.isFinite(peakBytesPerSecond) && peakBytesPerSecond > 0 ? peakBytesPerSecond : 0
+  const target = Math.max(peak, MINIMUM_AXIS_SPEED)
+
+  let unit = 1
+  while (target / unit >= 1024) unit *= 1024
+
+  const scaled = target / unit
+  const step = AXIS_STEPS.find((candidate) => candidate >= scaled) ?? 1024
+  const max = step * unit
+  return { max, ticks: [max, max / 2, 0] }
+}
+
 export function summarizeSpeed(samples: SpeedSample[]): SpeedSummary {
   if (samples.length === 0) {
     return {

@@ -452,78 +452,80 @@ function PeerList({
   sortDirection: PeerSortDirection
   onSort: (key: PeerSortKey) => void
 }) {
-  if (peers.length === 0) {
-    return <p className="torrent-empty-tab">No peers connected yet.</p>
-  }
-
   const sorted = sortPeers(peers, sortKey, sortDirection)
 
   return (
     <div className="torrent-table torrent-table--peers" role="table" aria-label="Connected peers">
-      <div className="torrent-table-head" role="row">
-        <PeerSortHeader
-          label="Address"
-          sortLabel="address"
-          sortKey="address"
-          activeKey={sortKey}
-          direction={sortDirection}
-          onSort={onSort}
-        />
-        <PeerSortHeader
-          label="Client"
-          sortLabel="client"
-          sortKey="client"
-          activeKey={sortKey}
-          direction={sortDirection}
-          onSort={onSort}
-        />
-        <PeerSortHeader
-          label="Progress"
-          sortLabel="progress"
-          sortKey="progress"
-          activeKey={sortKey}
-          direction={sortDirection}
-          onSort={onSort}
-        />
-        <PeerSortHeader
-          label="Down"
-          sortLabel="download speed"
-          sortKey="download"
-          activeKey={sortKey}
-          direction={sortDirection}
-          onSort={onSort}
-        />
-        <PeerSortHeader
-          label="Up"
-          sortLabel="upload speed"
-          sortKey="upload"
-          activeKey={sortKey}
-          direction={sortDirection}
-          onSort={onSort}
-        />
-        <PeerSortHeader
-          label="Type"
-          sortLabel="peer type"
-          sortKey="type"
-          activeKey={sortKey}
-          direction={sortDirection}
-          onSort={onSort}
-        />
-      </div>
-      {sorted.map((peer) => (
-        <div className="torrent-table-row" key={peer.address} role="row">
-          <span className="torrent-table-url" role="cell" title={peer.address}>
-            {peer.address}
-          </span>
-          <span role="cell" title={cleanPeerClientName(peer.client)}>
-            {cleanPeerClientName(peer.client)}
-          </span>
-          <span role="cell">{Math.round(peer.progress * 100)}%</span>
-          <span role="cell">{formatSpeed(peer.downloadRateBytesPerSecond)}</span>
-          <span role="cell">{formatSpeed(peer.uploadRateBytesPerSecond)}</span>
-          <span role="cell">{peerLabel(peer)}</span>
+      <div className="torrent-peer-scroll" role="rowgroup">
+        <div className="torrent-table-head" role="row">
+          <PeerSortHeader
+            label="Address"
+            sortLabel="address"
+            sortKey="address"
+            activeKey={sortKey}
+            direction={sortDirection}
+            onSort={onSort}
+          />
+          <PeerSortHeader
+            label="Client"
+            sortLabel="client"
+            sortKey="client"
+            activeKey={sortKey}
+            direction={sortDirection}
+            onSort={onSort}
+          />
+          <PeerSortHeader
+            label="Progress"
+            sortLabel="progress"
+            sortKey="progress"
+            activeKey={sortKey}
+            direction={sortDirection}
+            onSort={onSort}
+          />
+          <PeerSortHeader
+            label="Down"
+            sortLabel="download speed"
+            sortKey="download"
+            activeKey={sortKey}
+            direction={sortDirection}
+            onSort={onSort}
+          />
+          <PeerSortHeader
+            label="Up"
+            sortLabel="upload speed"
+            sortKey="upload"
+            activeKey={sortKey}
+            direction={sortDirection}
+            onSort={onSort}
+          />
+          <PeerSortHeader
+            label="Type"
+            sortLabel="peer type"
+            sortKey="type"
+            activeKey={sortKey}
+            direction={sortDirection}
+            onSort={onSort}
+          />
         </div>
-      ))}
+        {sorted.length === 0 ? (
+          <p className="torrent-empty-tab torrent-peer-empty">No peers connected yet.</p>
+        ) : (
+          sorted.map((peer) => (
+            <div className="torrent-table-row" key={peer.address} role="row">
+              <span className="torrent-table-url" role="cell" title={peer.address}>
+                {peer.address}
+              </span>
+              <span role="cell" title={cleanPeerClientName(peer.client)}>
+                {cleanPeerClientName(peer.client)}
+              </span>
+              <span role="cell">{Math.round(peer.progress * 100)}%</span>
+              <span role="cell">{formatSpeed(peer.downloadRateBytesPerSecond)}</span>
+              <span role="cell">{formatSpeed(peer.uploadRateBytesPerSecond)}</span>
+              <span role="cell">{peerLabel(peer)}</span>
+            </div>
+          ))
+        )}
+      </div>
     </div>
   )
 }
