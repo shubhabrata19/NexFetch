@@ -15,7 +15,7 @@ export function parseContentDisposition(value: string | null | undefined): strin
     }
   }
 
-  const quoted = /filename\s*=\s*"((?:\\.|[^"])*)"/i.exec(value)
+  const quoted = /filename\s*=\s*"((?:[^"\\]|\\[\s\S])*)"/i.exec(value)
   if (quoted?.[1]) {
     return quoted[1].replace(/\\(["\\])/g, '$1')
   }

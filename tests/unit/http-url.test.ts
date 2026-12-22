@@ -28,6 +28,17 @@ describe('HTTP URL handling', () => {
     expect(() => parseHttpUrl('file:///C:/secret.txt')).toThrow(/Only HTTP/)
   })
 
+  it('unescapes quoted content disposition filenames without catastrophic backtracking', () => {
+    expect(parseContentDisposition('attachment; filename="report \\"final\\".pdf"')).toBe(
+      'report "final".pdf',
+    )
+    expect(parseContentDisposition('attachment; filename="C:\\\\temp\\\\report.pdf"')).toBe(
+      'C:\\temp\\report.pdf',
+    )
+    const manyEscapes = `attachment; filename="${'\\\\'.repeat(10_000)}.txt"`
+    expect(parseContentDisposition(manyEscapes)).toBe(`${'\\'.repeat(10_000)}.txt`)
+  })
+
   it('parses quoted and RFC 5987 content disposition filenames', () => {
     expect(parseContentDisposition('attachment; filename="report final.pdf"')).toBe(
       'report final.pdf',
