@@ -17,12 +17,18 @@ resources/bin/win32-x64/nexfetch-torrent-helper.exe
 ```
 
 The build uses Python 3.12 because the upstream libtorrent wheel is available for
-that ABI. `requirements.txt` pins libtorrent and PyInstaller.
+that ABI. `requirements.txt` is a hash-locked `pip-compile` output pinning
+libtorrent and PyInstaller, and the build script writes a fresh-build stamp to
+`build/torrent-helper-build.json`. If `py -3.12` is not available, pass another
+interpreter path to the underlying script: `powershell -File
+scripts/build-torrent-helper.ps1 -Python python`.
 
 The source manifest marks the helper as unpinned because PyInstaller output is
-not reproducible. Packaging runs `scripts/before-pack.cjs`, which hashes the
-helper that is actually shipped into a generated manifest; packaged builds
-verify that hash and refuse to run unpinned or missing helpers.
+not reproducible. Packaging runs `scripts/before-pack.cjs`, which requires a
+fresh build stamp matching the current requirements lock, hashes the helper that
+is actually shipped into a generated manifest, and keeps the source manifest
+unchanged. Packaged builds verify that hash and refuse to run unpinned or missing
+helpers, and never fall back to `PATH` or development overrides.
 
 Run the helper safety unit tests with:
 

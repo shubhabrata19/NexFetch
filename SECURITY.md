@@ -78,10 +78,14 @@ NexFetch is a local-only desktop application:
   download directory / existing jobs). Arbitrary renderer-supplied paths, device
   namespaces, and unapproved UNC paths are rejected.
 - Downloads are confined to a user-selected destination and output paths are
-  re-validated before use. Multi-file torrent payloads must share a single
-  top-level folder; symbolic-link entries are rejected and torrent paths reject
-  traversal, reserved names, control characters, and Unicode
-  format/bidirectional overrides.
+  re-validated before use. Finalized direct files receive the Windows
+  Mark-of-the-Web (`Zone.Identifier`); torrent payloads with risky extensions
+  (executables, scripts, installers, macro-enabled documents, disk images) are
+  flagged in the UI and receive it as well. Marking is best-effort and does not
+  replace normal caution when opening downloaded files. Multi-file torrent
+  payloads must share a single top-level folder; symbolic-link entries are
+  rejected and torrent paths reject traversal, reserved names, control
+  characters, and Unicode format/bidirectional overrides.
 - HTTP requests to loopback, private, link-local/metadata, IPv4-mapped, and
   IPv6 transition addresses require explicit confirmation bound to the host and
   its exact resolved address set; cloud metadata addresses are always denied.

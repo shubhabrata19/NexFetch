@@ -21,6 +21,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
+$outPath = if ([System.IO.Path]::IsPathRooted($OutDir)) { $OutDir } else { Join-Path $root $OutDir }
 $profile = Join-Path $env:TEMP ("nexfetch-screenshots-" + [guid]::NewGuid().ToString('N'))
 
 New-Item -ItemType Directory -Force -Path $profile | Out-Null
@@ -38,7 +39,7 @@ try {
 
   $env:NEXFETCH_USER_DATA_DIR = $profile
   $env:NEXFETCH_CAPTURE = '1'
-  $env:NEXFETCH_CAPTURE_OUT = (Join-Path $root $OutDir)
+  $env:NEXFETCH_CAPTURE_OUT = $outPath
   $env:NEXFETCH_CAPTURE_VIEWS = $Views
 
   Write-Host "Launching NexFetch to capture: $Views"
@@ -50,7 +51,7 @@ try {
     Pop-Location
   }
 
-  Write-Host "Screenshots written to $(Join-Path $root $OutDir)"
+  Write-Host "Screenshots written to $outPath"
 } finally {
   Remove-Item Env:\NEXFETCH_USER_DATA_DIR -ErrorAction SilentlyContinue
   Remove-Item Env:\NEXFETCH_CAPTURE -ErrorAction SilentlyContinue

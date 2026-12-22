@@ -29,6 +29,25 @@ flowchart LR
 See [features](features.md) for behaviour and
 [the security policy](../SECURITY.md) for the threat model.
 
+## Renderer and theming
+
+- Views are `Downloads` (YouTube, Direct file, and Torrent source tabs plus the
+  persistent activity queue rail), `Torrents` (searchable list, detail workspace
+  with Files / Speed / Peers / Trackers / Discovery tabs), `History`, and
+  `Settings`.
+- The resolved theme is applied as `data-theme="light|dark"` plus
+  `data-skin="prism|ember|citrus|velvet"` on the document root. The light skin
+  only affects light mode; dark mode has its own palette. The main process uses
+  the same shared `appearanceBackground()` value for the browser window's boot
+  background so there is no white flash while React loads.
+- Appearance changes are persisted through the typed settings API. The sidebar
+  quick toggle flips between light and dark; the light palette picker appears in
+  **Settings → Appearance** only while the resolved theme is light.
+- The development-only screenshot harness (`src/main/dev-capture.ts`) runs when
+  `!app.isPackaged` and `NEXFETCH_CAPTURE=1`. It uses an isolated user-data
+  directory, switches views with a renderer event, captures PNGs, and quits. It
+  is never available in packaged builds.
+
 ## Download flow
 
 1. A source is classified by the engine registry (YouTube URL, HTTP/HTTPS URL,
@@ -42,7 +61,9 @@ See [features](features.md) for behaviour and
    `<destination>/.nexfetch-tmp/<jobId>` (except torrents, which write directly to
    their destination). Output paths are re-verified before finalization.
 5. Completion moves the output into the destination with conflict-safe names;
-   cancellation removes the workspace.
+   cancellation removes the workspace. Finalized direct files receive the
+   Windows Mark-of-the-Web; torrent payloads with risky extensions (executables,
+   scripts, installers, macro-enabled documents, disk images) receive it too.
 
 ## Engine contract
 
@@ -98,6 +119,10 @@ details.
   addresses are denied. Connections are pinned to the validated DNS result.
   Renderer-supplied destinations and `.torrent` paths must come from native
   pickers or approved roots.
+- Finalization re-validates workspace confinement before moving files and
+  applies Mark-of-the-Web via `src/main/services/zone-identifier.ts`. The risky
+  extension list is shared conceptually with the helper's executable-extension
+  check (UI badges and finalization agree).
 
 ## Persistence
 
@@ -146,7 +171,7 @@ src/
   shared/     domain, IPC contracts, validation, security helpers
 tools/
   torrent-helper/  Python libtorrent JSON-lines helper
-tests/        Vitest unit tests
+tests/        Vitest unit tests and helper tests
 resources/    pinned binary manifest, licenses, assets
 docs/         features, architecture, release process, screenshots
 scripts/      binary fetch/verify, checksums, screenshots, icon generation
@@ -154,7 +179,18 @@ scripts/      binary fetch/verify, checksums, screenshots, icon generation
 
 ## Testing
 
-Vitest covers engine selection, URL validation, quality policy, filename safety,
-HTTP resume logic, torrent limits/hashes, SQLite persistence, process supervision,
-preview caching, and the pinned-binary integrity checks. The release workflow
-revalidates the manifest and installed binaries before packaging.
+Vitest covers engine selection and registry contracts, YouTube URL
+classification, format mapping, quality and selection policy, HTTP URL
+validation, ranged resume, local/private host approval, network policy and DNS
+pinning, filename/path policy, Mark-of-the-Web, torrent hash/magnet/path and
+save-layout validation, file priorities, queue-card models, speed history,
+helper schemas and client, SQLite persistence, artifact retention, process
+supervision, preview caching, dependency integrity, the `app://` protocol and
+CSP, theme resolution, before-pack helper pinning, and Electron fuse
+verification.
+
+CI runs typecheck, lint, unit tests, manifest validation, and a production build
+on Ubuntu and Windows, plus Python 3.12 safety tests for the torrent helper.
+The release workflow re-validates the manifest, installed binaries, fresh helper
+build, and fuses before packaging, then writes checksums and publishes build
+provenance attestations for the installer and `SHA256SUMS.txt`.

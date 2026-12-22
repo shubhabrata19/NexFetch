@@ -28,6 +28,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "screenshots": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/capture-screenshots.ps1",
+    "screenshots:readme": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/capture-readme-screenshots.ps1",
     "verify:manifest": "node scripts/verify-binaries.mjs --manifest-only",
     "verify:binaries": "node scripts/verify-binaries.mjs",
     "verify:fuses": "node scripts/verify-fuses.mjs",

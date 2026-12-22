@@ -21,11 +21,16 @@ must be treated as development previews, not as trusted public releases.
   unsigned warning; the release is still not a stable/signed build.
 - Never commit `release/` output or any bundled binary to Git.
 
+The commands below use `0.9.4` as the example version; substitute the version
+you are releasing.
+
 ## Prerequisites
 
-- Windows build machine with Node.js 24+ and Git.
-- Python 3.12 only if the torrent helper must be rebuilt.
-- `npm ci` already completed.
+- Windows x64 build machine with Node.js 24+ and Git.
+- Python 3.12 with the `py` launcher (or pass `-Python python` to the helper
+  build script when `py -3.12` is unavailable) if the torrent helper must be
+  rebuilt.
+- Dependencies installed with `npm ci`.
 - The release commit merged into the integration branch (`develop` or `main`)
   before tagging.
 - A clean working tree (`git status` shows no changes).
@@ -33,7 +38,7 @@ must be treated as development previews, not as trusted public releases.
 ## 1. Choose the version
 
 ```powershell
-npm version 0.6.0 --no-git-tag-version
+npm version 0.9.4 --no-git-tag-version
 ```
 
 This updates `package.json` and `package-lock.json` without creating a tag. Keep
@@ -104,18 +109,18 @@ generated packaging output, never by editing the source manifest by hand.
 
 ```powershell
 # Optional: remove a previous build of this version
-Remove-Item -Recurse -Force release\v0.6.0 -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force release\v0.9.4 -ErrorAction SilentlyContinue
 
 npm run build
-npx electron-builder --win nsis --config.directories.output=release/v0.6.0
+npx electron-builder --win nsis --config.directories.output=release/v0.9.4
 ```
 
 Expected files:
 
 ```text
-release/v0.6.0/NexFetch-Setup-0.6.0-x64.exe
-release/v0.6.0/NexFetch-Setup-0.6.0-x64.exe.blockmap   (may exist)
-release/v0.6.0/win-unpacked/NexFetch.exe
+release/v0.9.4/NexFetch-Setup-0.9.4-x64.exe
+release/v0.9.4/NexFetch-Setup-0.9.4-x64.exe.blockmap   (required by the release workflow)
+release/v0.9.4/win-unpacked/NexFetch.exe
 ```
 
 `electron-builder` reports that signing is skipped — expected. Do not attach the
@@ -126,7 +131,7 @@ tag commits that are reachable from `main`. After packaging, verify the hardened
 Electron fuses and embedded ASAR integrity fuse:
 
 ```powershell
-npm run verify:fuses -- release/v0.6.0/win-unpacked/NexFetch.exe
+npm run verify:fuses -- release/v0.9.4/win-unpacked/NexFetch.exe
 ```
 
 ## 5. Smoke test the packaged build
@@ -134,7 +139,7 @@ npm run verify:fuses -- release/v0.6.0/win-unpacked/NexFetch.exe
 Run the unpacked application before publishing:
 
 ```powershell
-.\release\v0.6.0\win-unpacked\NexFetch.exe
+.\release\v0.9.4\win-unpacked\NexFetch.exe
 ```
 
 Check:
@@ -162,15 +167,15 @@ warning is expected for unsigned builds.
 ## 6. Generate checksums
 
 ```powershell
-npm run release:checksums -- release/v0.6.0
+npm run release:checksums -- release/v0.9.4
 ```
 
-This writes `release/v0.6.0/SHA256SUMS.txt` for the top-level distributable
+This writes `release/v0.9.4/SHA256SUMS.txt` for the top-level distributable
 files. Verify one hash manually:
 
 ```powershell
-Get-Content .\release\v0.6.0\SHA256SUMS.txt
-certutil -hashfile ".\release\v0.6.0\NexFetch-Setup-0.6.0-x64.exe" SHA256
+Get-Content .\release\v0.9.4\SHA256SUMS.txt
+certutil -hashfile ".\release\v0.9.4\NexFetch-Setup-0.9.4-x64.exe" SHA256
 ```
 
 Never publish the installer without the checksum file.
@@ -179,10 +184,10 @@ Never publish the installer without the checksum file.
 
 ```powershell
 git add package.json package-lock.json README.md
-git commit -m "Release v0.6.0"
-git tag -a v0.6.0 -m "NexFetch v0.6.0 (unsigned preview)"
+git commit -m "Release v0.9.4"
+git tag -a v0.9.4 -m "NexFetch v0.9.4 (unsigned preview)"
 git push origin develop
-git push origin v0.6.0
+git push origin v0.9.4
 ```
 
 Tags are annotated because signing is not available. Pushing the tag starts
@@ -194,8 +199,8 @@ the GitHub release. Confirm CI and CodeQL are green for the release commit.
 
 The tag workflow publishes automatically:
 
-- Title: `v0.6.0 (unsigned preview)`
-- Assets: `NexFetch-Setup-0.6.0-x64.exe`, its `.blockmap`, and `SHA256SUMS.txt`
+- Title: `v0.9.4 (unsigned preview)`
+- Assets: `NexFetch-Setup-0.9.4-x64.exe`, its `.blockmap`, and `SHA256SUMS.txt`
 - Marked **Latest** (not a pre-release) so `releases/latest` and the README
   download button resolve
 - Unsigned warning included in the notes
@@ -211,7 +216,7 @@ warning. Do not treat it as a stable release; use it for testing only.
 
 Verify your download before running:
 
-    certutil -hashfile "NexFetch-Setup-0.6.0-x64.exe" SHA256
+    certutil -hashfile "NexFetch-Setup-0.9.4-x64.exe" SHA256
 
 Compare the result with SHA256SUMS.txt attached to this release. A checksum
 mismatch means the file is not the published build — do not run it.
@@ -219,14 +224,15 @@ mismatch means the file is not the published build — do not run it.
 See docs/release-process.md for the full policy.
 ```
 
-Optional CLI equivalent (drop the `.blockmap` argument if that file was not produced):
+The release workflow requires the installer, `.blockmap`, and `SHA256SUMS.txt`.
+The equivalent CLI command is:
 
 ```powershell
-gh release create v0.6.0 `
-  "release/v0.6.0/NexFetch-Setup-0.6.0-x64.exe" `
-  "release/v0.6.0/NexFetch-Setup-0.6.0-x64.exe.blockmap" `
-  "release/v0.6.0/SHA256SUMS.txt" `
-  --title "v0.6.0 (unsigned preview)" `
+gh release create v0.9.4 `
+  "release/v0.9.4/NexFetch-Setup-0.9.4-x64.exe" `
+  "release/v0.9.4/NexFetch-Setup-0.9.4-x64.exe.blockmap" `
+  "release/v0.9.4/SHA256SUMS.txt" `
+  --title "v0.9.4 (unsigned preview)" `
   --notes-file release-notes.md `
   --latest
 ```
