@@ -1,4 +1,4 @@
-import { app, dialog, ipcMain, nativeTheme, shell } from 'electron'
+import { app, clipboard, dialog, ipcMain, nativeTheme, shell } from 'electron'
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
@@ -6,27 +6,56 @@ import { isAbsolute } from 'node:path'
 import type { ZodType } from 'zod'
 import { DomainError } from '@shared/domain/errors'
 import type { ErrorCode } from '@shared/domain/errors'
-import type { AppInfo, DownloadJob, Result } from '@shared/ipc/contracts'
+import { appearanceBackground } from '@shared/theme'
+import type {
+  AppInfo,
+  DownloadJob,
+  EngineInfo,
+  Result,
+  TorrentFilePriorityRequest,
+  TorrentLimitsRequest,
+  TorrentSetupUpdateRequest,
+} from '@shared/ipc/contracts'
 import { IPC } from '@shared/ipc/channels'
 import {
   createJobRequestSchema,
   jobIdRequestSchema,
   openLocationRequestSchema,
+  previewCancelSchema,
+  previewRequestSchema,
+  removeJobRequestSchema,
+  torrentBytesPreviewRequestSchema,
+  torrentCancelPreviewSchema,
+  torrentFilePriorityRequestSchema,
+  torrentLimitsRequestSchema,
+  torrentLookupRequestSchema,
+  torrentPreviewFileRequestSchema,
+  torrentSetupUpdateSchema,
   youtubeCancelPreviewSchema,
   youtubePreviewRequestSchema,
 } from '@shared/validation/jobs'
 import { settingsPatchSchema } from '@shared/validation/settings'
 import type { DownloadManager } from '../download/download-manager'
+import type { PreviewService } from '../download/preview-service'
 import type { YoutubePreviewService } from '../download/youtube-preview-service'
+import type { TorrentPreviewService } from '../engines/torrent/torrent-preview-service'
+import type { EngineRegistry } from '../engines/registry'
 import type { DependencyService } from '../services/dependency-service'
 import type { Logger } from '../services/logger'
 import type { SettingsService } from '../services/settings-service'
+import { isSafeExternalUrl } from '../security'
+import { PathApprovalPolicy } from '../security/path-approval'
+
+const RELEASES_URL = 'https://github.com/shubhabrata19/NexFetch/releases/latest'
 
 interface IpcDependencies {
   getWindow: () => BrowserWindow | null
   settings: SettingsService
   dependencies: DependencyService
+  previewService: PreviewService
   youtubePreview: YoutubePreviewService
+  torrentPreview: TorrentPreviewService
+  registry: EngineRegistry
   downloadManager: DownloadManager
   logger: Logger
 }
@@ -36,18 +65,37 @@ const INVOKE_CHANNELS = [
   IPC.settingsGet,
   IPC.settingsUpdate,
   IPC.chooseDirectory,
+  IPC.readClipboardText,
   IPC.openDestination,
   IPC.openLogs,
+  IPC.openReleases,
   IPC.dependenciesStatus,
   IPC.dependenciesRecheck,
+  IPC.previewRequest,
+  IPC.previewCancel,
+  IPC.enginesList,
   IPC.youtubePreview,
   IPC.youtubeCancelPreview,
+  IPC.torrentChooseFile,
+  IPC.torrentPreviewFile,
+  IPC.torrentPreviewBytes,
+  IPC.torrentCancelPreview,
+  IPC.torrentLookup,
   IPC.jobsCreate,
+  IPC.jobsStartSetup,
   IPC.jobsList,
   IPC.jobsCancel,
   IPC.jobsRetry,
+  IPC.jobsPause,
+  IPC.jobsResume,
+  IPC.jobsStartSeeding,
+  IPC.jobsStopSeeding,
   IPC.jobsRemove,
   IPC.jobsOpenLocation,
+  IPC.torrentsSetLimits,
+  IPC.torrentsSetFilePriorities,
+  IPC.torrentsFindMorePeers,
+  IPC.torrentsVerify,
 ] as const
 
 function success<T>(data: T): Result<T> {
@@ -78,11 +126,34 @@ export function registerIpc(dependencies: IpcDependencies): () => void {
     getWindow,
     settings,
     dependencies: dependencyService,
+    previewService,
     youtubePreview,
+    torrentPreview,
+    registry,
     downloadManager,
     logger,
   } = dependencies
   const previewControllers = new Map<string, AbortController>()
+  const sourcePreviewControllers = new Map<string, AbortController>()
+  const torrentPreviewControllers = new Map<string, AbortController>()
+  const pathPolicy = new PathApprovalPolicy()
+  pathPolicy.addApprovedDirectory(settings.get().downloadDirectory)
+  for (const job of downloadManager.listJobs()) {
+    // Destinations persisted by earlier sessions were approved when created.
+    pathPolicy.addApprovedDirectory(job.destination)
+  }
+
+  const assertDestinationAllowed = (destination: string): void => {
+    if (!isAbsolute(destination)) {
+      throw new DomainError('INVALID_REQUEST', 'Choose an absolute download folder.')
+    }
+    if (!pathPolicy.isDestinationAllowed(destination)) {
+      throw new DomainError(
+        'PERMISSION_DENIED',
+        'Choose a download folder using the folder picker.',
+      )
+    }
+  }
 
   const isTrustedSender = (event: IpcMainInvokeEvent): boolean => {
     const window = getWindow()
@@ -154,6 +225,12 @@ export function registerIpc(dependencies: IpcDependencies): () => void {
       if (!isAbsolute(patch.downloadDirectory)) {
         throw new DomainError('INVALID_REQUEST', 'Choose an absolute download folder.')
       }
+      if (!pathPolicy.isDirectoryApproved(patch.downloadDirectory)) {
+        throw new DomainError(
+          'PERMISSION_DENIED',
+          'Choose a download folder using the folder picker.',
+        )
+      }
       try {
         await mkdir(patch.downloadDirectory, { recursive: true })
       } catch {
@@ -165,7 +242,13 @@ export function registerIpc(dependencies: IpcDependencies): () => void {
     }
 
     const updated = settings.update(patch)
+    if (patch.downloadDirectory !== undefined) {
+      pathPolicy.addApprovedDirectory(updated.downloadDirectory)
+    }
     nativeTheme.themeSource = updated.theme
+    getWindow()?.setBackgroundColor(
+      appearanceBackground(updated.theme, updated.lightSkin, nativeTheme.shouldUseDarkColors),
+    )
     getWindow()?.webContents.send(IPC.settingsChanged, updated)
     downloadManager.refreshQueue()
     logger.info('settings_updated', { keys: Object.keys(patch).sort() })
@@ -183,7 +266,8 @@ export function registerIpc(dependencies: IpcDependencies): () => void {
     })
 
     if (result.canceled || result.filePaths.length === 0) return null
-    return result.filePaths[0] ?? null
+    const chosen = result.filePaths[0]
+    return chosen ? pathPolicy.approveDirectoryFromDialog(chosen) : null
   })
 
   handle<void, null>(IPC.openDestination, null, async () => {
@@ -206,6 +290,15 @@ export function registerIpc(dependencies: IpcDependencies): () => void {
     return null
   })
 
+  handle<void, null>(IPC.openReleases, null, async () => {
+    if (!isSafeExternalUrl(RELEASES_URL)) {
+      throw new DomainError('INTERNAL_ERROR', 'The release page address is invalid.')
+    }
+    await shell.openExternal(RELEASES_URL)
+    logger.info('releases_page_opened')
+    return null
+  })
+
   handle<void, Awaited<ReturnType<DependencyService['getStatus']>>>(
     IPC.dependenciesStatus,
     null,
@@ -216,16 +309,49 @@ export function registerIpc(dependencies: IpcDependencies): () => void {
     IPC.dependenciesRecheck,
     null,
     async () => {
+      await dependencyService.recheckIntegrity()
       const status = await dependencyService.getStatus()
       getWindow()?.webContents.send(IPC.dependenciesChanged, status)
       logger.info('dependencies_rechecked', {
         ytDlp: status.ytDlp.state,
         ffmpeg: status.ffmpeg.state,
         ffprobe: status.ffprobe.state,
+        torrentHelper: status.torrentHelper.state,
       })
       return status
     },
   )
+
+  handle<void, EngineInfo[]>(IPC.enginesList, null, () =>
+    registry.list().map((engine) => ({
+      id: engine.id,
+      displayName: engine.displayName,
+      capabilities: engine.capabilities,
+    })),
+  )
+
+  handle(IPC.previewRequest, previewRequestSchema, async ({ url, requestId }) => {
+    for (const [existingId, controller] of sourcePreviewControllers) {
+      if (existingId !== requestId) {
+        controller.abort()
+        sourcePreviewControllers.delete(existingId)
+      }
+    }
+
+    const controller = new AbortController()
+    sourcePreviewControllers.set(requestId, controller)
+    try {
+      return await previewService.preview(url, controller.signal)
+    } finally {
+      sourcePreviewControllers.delete(requestId)
+    }
+  })
+
+  handle(IPC.previewCancel, previewCancelSchema, ({ requestId }) => {
+    sourcePreviewControllers.get(requestId)?.abort()
+    sourcePreviewControllers.delete(requestId)
+    return null
+  })
 
   handle(IPC.youtubePreview, youtubePreviewRequestSchema, async ({ url, requestId }) => {
     for (const [existingId, controller] of previewControllers) {
@@ -250,7 +376,66 @@ export function registerIpc(dependencies: IpcDependencies): () => void {
     return null
   })
 
-  handle(IPC.jobsCreate, createJobRequestSchema, (request) => downloadManager.createJob(request))
+  handle<void, string>(IPC.readClipboardText, null, async () => {
+    const text = await clipboard.readText()
+    return text.slice(0, 100_000)
+  })
+
+  handle<void, string | null>(IPC.torrentChooseFile, null, async () => {
+    const window = getWindow()
+    if (!window) throw new DomainError('INTERNAL_ERROR', 'The application window is unavailable.')
+    const result = await dialog.showOpenDialog(window, {
+      title: 'Open a .torrent file',
+      properties: ['openFile'],
+      filters: [{ name: 'Torrent files', extensions: ['torrent'] }],
+    })
+    if (result.canceled || result.filePaths.length === 0) return null
+    const chosen = result.filePaths[0]
+    return chosen ? pathPolicy.approveTorrentFileFromDialog(chosen) : null
+  })
+
+  handle(IPC.torrentPreviewFile, torrentPreviewFileRequestSchema, async (request) => {
+    if (!pathPolicy.isTorrentFileApproved(request.path)) {
+      throw new DomainError('PERMISSION_DENIED', 'Choose a .torrent file using the file picker.')
+    }
+    const controller = new AbortController()
+    torrentPreviewControllers.set(request.requestId, controller)
+    try {
+      return await torrentPreview.previewFile(request.path, controller.signal)
+    } finally {
+      torrentPreviewControllers.delete(request.requestId)
+    }
+  })
+
+  handle(IPC.torrentPreviewBytes, torrentBytesPreviewRequestSchema, async (request) => {
+    const controller = new AbortController()
+    torrentPreviewControllers.set(request.requestId, controller)
+    try {
+      return await torrentPreview.previewBytes(request.name, request.dataBase64, controller.signal)
+    } finally {
+      torrentPreviewControllers.delete(request.requestId)
+    }
+  })
+
+  handle(IPC.torrentLookup, torrentLookupRequestSchema, (request) =>
+    downloadManager.startMetadataLookup(request.source),
+  )
+
+  handle(IPC.torrentCancelPreview, torrentCancelPreviewSchema, ({ requestId }) => {
+    torrentPreviewControllers.get(requestId)?.abort()
+    torrentPreviewControllers.delete(requestId)
+    return null
+  })
+
+  handle(IPC.jobsCreate, createJobRequestSchema, (request) => {
+    assertDestinationAllowed(request.destination)
+    return downloadManager.createJob(request)
+  })
+
+  handle(IPC.jobsStartSetup, torrentSetupUpdateSchema, (request) => {
+    assertDestinationAllowed(request.destination)
+    return downloadManager.startSetup(request as TorrentSetupUpdateRequest)
+  })
 
   handle<void, DownloadJob[]>(IPC.jobsList, null, () => downloadManager.listJobs())
 
@@ -258,8 +443,42 @@ export function registerIpc(dependencies: IpcDependencies): () => void {
 
   handle(IPC.jobsRetry, jobIdRequestSchema, ({ jobId }) => downloadManager.retryJob(jobId))
 
-  handle(IPC.jobsRemove, jobIdRequestSchema, async ({ jobId }) => {
-    await downloadManager.removeJob(jobId)
+  handle(IPC.jobsPause, jobIdRequestSchema, ({ jobId }) => downloadManager.pauseJob(jobId))
+
+  handle(IPC.jobsResume, jobIdRequestSchema, ({ jobId }) => downloadManager.resumeJob(jobId))
+
+  handle(IPC.jobsStartSeeding, jobIdRequestSchema, ({ jobId }) =>
+    downloadManager.startSeeding(jobId),
+  )
+
+  handle(IPC.jobsStopSeeding, jobIdRequestSchema, ({ jobId }) => downloadManager.stopSeeding(jobId))
+
+  handle(IPC.torrentsSetLimits, torrentLimitsRequestSchema, (request) =>
+    downloadManager.setTorrentLimits(
+      (request as TorrentLimitsRequest).jobId,
+      (request as TorrentLimitsRequest).downloadLimitBytesPerSecond,
+      (request as TorrentLimitsRequest).uploadLimitBytesPerSecond,
+      (request as TorrentLimitsRequest).maxConnections,
+    ),
+  )
+
+  handle(IPC.torrentsSetFilePriorities, torrentFilePriorityRequestSchema, (request) =>
+    downloadManager.setTorrentFilePriorities(
+      (request as TorrentFilePriorityRequest).jobId,
+      (request as TorrentFilePriorityRequest).filePriorities,
+    ),
+  )
+
+  handle(IPC.torrentsFindMorePeers, jobIdRequestSchema, ({ jobId }) =>
+    downloadManager.findMorePeers(jobId),
+  )
+
+  handle(IPC.torrentsVerify, jobIdRequestSchema, ({ jobId }) =>
+    downloadManager.verifyTorrent(jobId),
+  )
+
+  handle(IPC.jobsRemove, removeJobRequestSchema, async ({ jobId, deleteFiles }) => {
+    await downloadManager.removeJob(jobId, { deleteFiles })
     return null
   })
 
@@ -268,7 +487,7 @@ export function registerIpc(dependencies: IpcDependencies): () => void {
     if (!job) throw new DomainError('INVALID_REQUEST', 'The download job was not found.')
 
     if (job.output) {
-      if (revealFile && job.output.files[0]) {
+      if (revealFile && job.output.files.length === 1 && job.output.files[0]) {
         shell.showItemInFolder(job.output.files[0].path)
         return null
       }
@@ -292,6 +511,10 @@ export function registerIpc(dependencies: IpcDependencies): () => void {
   return () => {
     for (const controller of previewControllers.values()) controller.abort()
     previewControllers.clear()
+    for (const controller of sourcePreviewControllers.values()) controller.abort()
+    sourcePreviewControllers.clear()
+    for (const controller of torrentPreviewControllers.values()) controller.abort()
+    torrentPreviewControllers.clear()
     for (const channel of INVOKE_CHANNELS) ipcMain.removeHandler(channel)
   }
 }

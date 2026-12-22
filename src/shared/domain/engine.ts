@@ -1,4 +1,5 @@
-import type { DownloadJob, DownloadSource, EngineDetails, EngineId, JobId } from './job'
+import type { DownloadJob, DownloadSource, EngineDetails, EngineId, JobId, JobOutput } from './job'
+import type { TorrentFilePriority } from './torrent'
 
 export type SourceInput = { kind: 'text'; value: string } | { kind: 'file'; path: string }
 
@@ -9,14 +10,18 @@ export type EngineMatch =
 export interface EngineCapabilities {
   preview: boolean
   selectableFormats: boolean
+  fileSelection: boolean
   audioOnly: boolean
   pauseResume: boolean
   resumeAfterRestart: boolean
+  /** The engine writes directly into the final destination instead of a workspace. */
+  directOutput: boolean
   checksumVerification: boolean
   seeding: boolean
   liveSpeed: boolean
   eta: boolean
   peerStats: boolean
+  parallelFragmentDownloads: boolean
 }
 
 export interface EngineLogger {
@@ -29,10 +34,26 @@ export interface DependencyLocator {
   resolve(id: 'yt-dlp' | 'ffmpeg' | 'ffprobe'): { path: string; version: string | null } | null
 }
 
+/**
+ * Opaque, single-request network connection pin returned by a URL access
+ * guard. The HTTP engine hands `dispatcher` to fetch() and calls `release()`
+ * once the response body has been consumed or discarded.
+ */
+export interface UrlConnectionPin {
+  dispatcher: unknown
+  release(): Promise<void>
+}
+
+/** Validates a URL (every redirect hop included) before it is contacted. */
+export interface UrlNetworkGuard {
+  authorize(url: URL): Promise<UrlConnectionPin>
+}
+
 export interface EngineContext {
   signal: AbortSignal
   logger: EngineLogger
   dependencies: DependencyLocator
+  networkGuard?: UrlNetworkGuard
 }
 
 export interface EngineRunContext extends EngineContext {
@@ -40,11 +61,14 @@ export interface EngineRunContext extends EngineContext {
   selection: EngineSelection
   workspaceDir: string
   resume: boolean
+  concurrentFragments: number
+  maxDownloadRateBytesPerSecond: number
   emit(event: EngineEvent): void
 }
 
 export type EngineEvent =
-  | { type: 'phase'; phase: 'resolving' | 'downloading' | 'processing' | 'verifying' }
+  | { type: 'phase'; phase: 'resolving' | 'downloading' | 'processing' | 'verifying' | 'seeding' }
+  | { type: 'output'; output: JobOutput }
   | {
       type: 'progress'
       downloadedBytes?: number | null
@@ -58,6 +82,7 @@ export type EngineEvent =
 export interface EngineResult {
   output: { kind: 'file' | 'directory'; path: string }
   totalBytes: number | null
+  files?: Array<{ path: string; bytes: number | null }>
 }
 
 export interface EnginePreviewData {
@@ -73,7 +98,7 @@ export interface EnginePreviewData {
 export interface EngineSelection {
   engineId: EngineId
   data: unknown
-  requiredDependencies: readonly ('yt-dlp' | 'ffmpeg' | 'ffprobe')[]
+  requiredDependencies: readonly ('yt-dlp' | 'ffmpeg' | 'ffprobe' | 'torrent-helper')[]
   filenameBase: string
   details: EngineDetails | null
   verification: {
@@ -93,9 +118,31 @@ export interface DownloadEngine {
 
   resolveSelection(preview: EnginePreviewData, selection: unknown): EngineSelection
 
+  /** Applies setup-page edits before a deferred job is queued. */
+  updateSelection?(job: DownloadJob, selection: EngineSelection, update: unknown): EngineSelection
+
   start(job: DownloadJob, ctx: EngineRunContext): Promise<EngineResult>
 
   pause?(jobId: JobId): Promise<void>
   resume?(jobId: JobId): Promise<void>
+  stopSeeding?(jobId: JobId): Promise<void>
+  setLimits?(
+    job: DownloadJob,
+    downloadLimitBytesPerSecond: number | null,
+    uploadLimitBytesPerSecond: number | null,
+    maxConnections: number | null,
+  ): Promise<void>
+  /**
+   * Changes file priorities for a live torrent job. Returns the updated
+   * selection so the manager can persist it for restarts and resumes.
+   */
+  setFilePriorities?(
+    job: DownloadJob,
+    selection: EngineSelection,
+    filePriorities: TorrentFilePriority[],
+  ): Promise<EngineSelection>
+  findMorePeers?(job: DownloadJob): Promise<void>
+  verify?(job: DownloadJob): Promise<void>
+  removeJob?(job: DownloadJob): Promise<void>
   dispose?(): Promise<void>
 }

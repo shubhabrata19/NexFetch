@@ -1,26 +1,36 @@
 import type { DownloadJob } from '@shared/domain/job'
-import type { DependencyStatus } from '@shared/ipc/contracts'
+import type { DependencyStatus, EngineInfo, LightSkin } from '@shared/ipc/contracts'
+import { lightSkinLabel } from '@shared/theme'
 import brandIcon from '../assets/nexfetch-icon.png'
 import { Icon } from './Icon'
 import { SidebarActivity } from './SidebarActivity'
 import { StatusDot } from './StatusDot'
 import type { StatusTone } from './StatusDot'
 
-export type View = 'downloads' | 'history' | 'settings'
+export type View = 'downloads' | 'torrents' | 'history' | 'settings'
 
 interface SidebarProps {
   view: View
   version: string
   dependencies: DependencyStatus | null
   jobs: DownloadJob[]
+  engines: EngineInfo[]
   resolvedTheme: 'light' | 'dark'
+  lightSkin: LightSkin
   onNavigate: (view: View) => void
   onStopJob: (jobId: string) => void
+  onPauseJob: (jobId: string) => void
+  onResumeJob: (jobId: string) => void
   onToggleTheme: () => void
 }
 
-const NAV_ITEMS: Array<{ view: View; label: string; icon: 'download' | 'history' | 'settings' }> = [
+const NAV_ITEMS: Array<{
+  view: View
+  label: string
+  icon: 'download' | 'torrent' | 'history' | 'settings'
+}> = [
   { view: 'downloads', label: 'Downloads', icon: 'download' },
+  { view: 'torrents', label: 'Torrents', icon: 'torrent' },
   { view: 'history', label: 'History', icon: 'history' },
   { view: 'settings', label: 'Settings', icon: 'settings' },
 ]
@@ -31,7 +41,12 @@ function systemSummary(dependencies: DependencyStatus | null): {
 } {
   if (!dependencies) return { label: 'Checking system…', tone: 'neutral' }
 
-  const all = [dependencies.ytDlp, dependencies.ffmpeg, dependencies.ffprobe]
+  const all = [
+    dependencies.ytDlp,
+    dependencies.ffmpeg,
+    dependencies.ffprobe,
+    dependencies.torrentHelper,
+  ]
   if (all.every((dependency) => dependency.state === 'ready')) {
     return { label: 'System ready', tone: 'success' }
   }
@@ -46,13 +61,27 @@ export function Sidebar({
   version,
   dependencies,
   jobs,
+  engines,
   resolvedTheme,
+  lightSkin,
   onNavigate,
   onStopJob,
+  onPauseJob,
+  onResumeJob,
   onToggleTheme,
 }: SidebarProps) {
   const system = systemSummary(dependencies)
   const nextTheme = resolvedTheme === 'dark' ? 'light' : 'dark'
+  const themeToggleLabel = `Switch to ${nextTheme} theme · ${lightSkinLabel(lightSkin)} light`
+  const pausableEngineIds = new Set(
+    engines.filter((engine) => engine.capabilities.pauseResume).map((engine) => engine.id),
+  )
+  const activeTorrents = jobs.filter(
+    (job) =>
+      job.engineId === 'torrent' &&
+      job.status !== 'setup' &&
+      !['completed', 'failed', 'cancelled'].includes(job.status),
+  ).length
 
   return (
     <aside className="sidebar" aria-label="Primary navigation">
@@ -77,6 +106,7 @@ export function Sidebar({
               key={item.view}
               type="button"
               className={`nav-button${active ? ' nav-button--active' : ''}`}
+              data-view={item.view}
               aria-current={active ? 'page' : undefined}
               aria-label={item.label}
               title={item.label}
@@ -84,6 +114,9 @@ export function Sidebar({
             >
               <Icon name={item.icon} size={19} />
               <span className="nav-label">{item.label}</span>
+              {item.view === 'torrents' && activeTorrents > 0 ? (
+                <span className="nav-badge">{activeTorrents}</span>
+              ) : null}
             </button>
           )
         })}
@@ -92,8 +125,11 @@ export function Sidebar({
       <div className="sidebar-activity-wrap">
         <SidebarActivity
           jobs={jobs}
+          pausableEngineIds={pausableEngineIds}
           onNavigate={() => onNavigate('downloads')}
           onStopJob={onStopJob}
+          onPauseJob={onPauseJob}
+          onResumeJob={onResumeJob}
         />
       </div>
 
@@ -113,8 +149,8 @@ export function Sidebar({
             type="button"
             className="theme-toggle"
             onClick={onToggleTheme}
-            aria-label={`Switch to ${nextTheme} theme`}
-            title={`Switch to ${nextTheme} theme`}
+            aria-label={themeToggleLabel}
+            title={themeToggleLabel}
           >
             <Icon name={resolvedTheme === 'dark' ? 'sun' : 'moon'} size={15} />
           </button>

@@ -1,8 +1,14 @@
 import { BrowserWindow, nativeTheme } from 'electron'
 import { join } from 'node:path'
+import { APP_INDEX_URL } from './app-assets'
+import { attachContextMenu } from './context-menu'
 import type { Logger } from './services/logger'
 
-export function createMainWindow(isDev: boolean, logger: Logger): BrowserWindow {
+export function createMainWindow(
+  isDev: boolean,
+  logger: Logger,
+  backgroundColor = nativeTheme.shouldUseDarkColors ? '#070405' : '#f6f7fc',
+): BrowserWindow {
   const iconPath = isDev
     ? join(process.cwd(), 'resources', 'assets', 'nexfetch_icon.png')
     : join(process.resourcesPath, 'assets', 'nexfetch_icon.png')
@@ -15,7 +21,7 @@ export function createMainWindow(isDev: boolean, logger: Logger): BrowserWindow 
     show: false,
     title: 'NexFetch',
     icon: iconPath,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#070405' : '#FFF7F6',
+    backgroundColor,
     autoHideMenuBar: process.platform !== 'darwin',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -28,6 +34,8 @@ export function createMainWindow(isDev: boolean, logger: Logger): BrowserWindow 
       spellcheck: false,
     },
   })
+
+  attachContextMenu(window.webContents, () => window)
 
   window.once('ready-to-show', () => {
     window.show()
@@ -57,8 +65,8 @@ export function createMainWindow(isDev: boolean, logger: Logger): BrowserWindow 
       })
     })
   } else {
-    void window.loadFile(join(__dirname, '../renderer/index.html')).catch((error: unknown) => {
-      logger.error('renderer_load_file_failed', {
+    void window.loadURL(APP_INDEX_URL).catch((error: unknown) => {
+      logger.error('renderer_load_url_failed', {
         error: error instanceof Error ? error.message : String(error),
       })
     })

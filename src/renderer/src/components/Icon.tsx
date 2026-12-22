@@ -1,11 +1,15 @@
 export type IconName =
   | 'download'
+  | 'torrent'
   | 'history'
   | 'settings'
   | 'folder'
   | 'file'
   | 'refresh'
   | 'stop'
+  | 'pause'
+  | 'play'
+  | 'trash'
   | 'x'
   | 'sun'
   | 'moon'
@@ -13,6 +17,13 @@ export type IconName =
   | 'check'
   | 'logo'
   | 'spark'
+  | 'search'
+  | 'chevron-right'
+  | 'chevron-down'
+  | 'chevrons-down'
+  | 'chevrons-up'
+  | 'arrow-up'
+  | 'arrow-down'
 
 interface IconProps {
   name: IconName
@@ -42,6 +53,17 @@ export function Icon({ name, size = 18, className }: IconProps) {
           <path d="M12 3v11" />
           <path d="m7.5 9.5 4.5 4.5 4.5-4.5" />
           <path d="M5 21h14" />
+        </svg>
+      )
+    case 'torrent':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="5" r="2.2" />
+          <circle cx="5" cy="18" r="2.2" />
+          <circle cx="19" cy="18" r="2.2" />
+          <path d="M12 7.2v4.3" />
+          <path d="m10.4 17.2-3.2-2.6" />
+          <path d="m13.6 17.2 3.2-2.6" />
         </svg>
       )
     case 'history':
@@ -87,6 +109,29 @@ export function Icon({ name, size = 18, className }: IconProps) {
       return (
         <svg {...common}>
           <rect x="6" y="6" width="12" height="12" rx="2" />
+        </svg>
+      )
+    case 'pause':
+      return (
+        <svg {...common}>
+          <path d="M9 6v12" />
+          <path d="M15 6v12" />
+        </svg>
+      )
+    case 'play':
+      return (
+        <svg {...common}>
+          <path d="m8 5 11 7-11 7z" />
+        </svg>
+      )
+    case 'trash':
+      return (
+        <svg {...common}>
+          <path d="M4 7h16" />
+          <path d="M9 7V4h6v3" />
+          <path d="m6 7 1 14h10l1-14" />
+          <path d="M10 11v6" />
+          <path d="M14 11v6" />
         </svg>
       )
     case 'x':
@@ -144,6 +189,53 @@ export function Icon({ name, size = 18, className }: IconProps) {
         <svg {...common}>
           <path d="m12 3 1.4 4.6L18 9l-4.6 1.4L12 15l-1.4-4.6L6 9l4.6-1.4z" />
           <path d="m5 16 .7 2.3L8 19l-2.3.7L5 22l-.7-2.3L2 19l2.3-.7z" />
+        </svg>
+      )
+    case 'search':
+      return (
+        <svg {...common}>
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-4-4" />
+        </svg>
+      )
+    case 'chevron-right':
+      return (
+        <svg {...common}>
+          <path d="m9 6 6 6-6 6" />
+        </svg>
+      )
+    case 'chevron-down':
+      return (
+        <svg {...common}>
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      )
+    case 'chevrons-down':
+      return (
+        <svg {...common}>
+          <path d="m5 5 7 7 7-7" />
+          <path d="m5 12 7 7 7-7" />
+        </svg>
+      )
+    case 'chevrons-up':
+      return (
+        <svg {...common}>
+          <path d="m5 19 7-7 7 7" />
+          <path d="m5 12 7-7 7 7" />
+        </svg>
+      )
+    case 'arrow-up':
+      return (
+        <svg {...common}>
+          <path d="M12 19V5" />
+          <path d="m6 11 6-6 6 6" />
+        </svg>
+      )
+    case 'arrow-down':
+      return (
+        <svg {...common}>
+          <path d="M12 5v14" />
+          <path d="m18 13-6 6-6-6" />
         </svg>
       )
   }

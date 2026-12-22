@@ -5,29 +5,42 @@ import { isActiveStatus } from '../lib/jobs'
 
 interface SidebarActivityProps {
   jobs: DownloadJob[]
+  pausableEngineIds: ReadonlySet<string>
   onNavigate: () => void
   onStopJob: (jobId: string) => void
+  onPauseJob: (jobId: string) => void
+  onResumeJob: (jobId: string) => void
 }
 
 const STATUS_PRIORITY: Record<string, number> = {
   downloading: 0,
   processing: 1,
   verifying: 2,
-  resolving: 3,
-  queued: 4,
-  cancelling: 5,
+  metadata: 3,
+  resolving: 4,
+  queued: 5,
+  cancelling: 6,
 }
 
 function activeJobs(jobs: DownloadJob[]): DownloadJob[] {
   return jobs
-    .filter((job) => isActiveStatus(job.status))
+    .filter(
+      (job) => isActiveStatus(job.status) && job.status !== 'setup' && job.status !== 'seeding',
+    )
     .sort((a, b) => {
       const priority = (STATUS_PRIORITY[a.status] ?? 9) - (STATUS_PRIORITY[b.status] ?? 9)
       return priority !== 0 ? priority : a.createdAt.localeCompare(b.createdAt)
     })
 }
 
-export function SidebarActivity({ jobs, onNavigate, onStopJob }: SidebarActivityProps) {
+export function SidebarActivity({
+  jobs,
+  pausableEngineIds,
+  onNavigate,
+  onStopJob,
+  onPauseJob,
+  onResumeJob,
+}: SidebarActivityProps) {
   const active = activeJobs(jobs)
   const visible = active.slice(0, 2)
   const first = active[0]
@@ -58,6 +71,9 @@ export function SidebarActivity({ jobs, onNavigate, onStopJob }: SidebarActivity
       <div className="sidebar-activity-list">
         {visible.map((job) => {
           const percent = job.progress.percent
+          const isTorrent = job.engineId === 'torrent'
+          const canPauseResume = pausableEngineIds.has(job.engineId)
+          const isMetadata = job.status === 'metadata'
           return (
             <div className="sidebar-job" key={job.id}>
               <div className="sidebar-job-thumb">
@@ -77,7 +93,13 @@ export function SidebarActivity({ jobs, onNavigate, onStopJob }: SidebarActivity
                   {job.title}
                 </div>
                 <div className="sidebar-job-meta">
-                  <span>{percent === null ? 'In progress' : `${Math.round(percent)}%`}</span>
+                  <span>
+                    {isMetadata
+                      ? 'Fetching metadata'
+                      : percent === null
+                        ? 'In progress'
+                        : `${Math.round(percent)}%`}
+                  </span>
                   {job.progress.bytesPerSecond !== null ? (
                     <span>{formatSpeed(job.progress.bytesPerSecond)}</span>
                   ) : null}
@@ -96,16 +118,42 @@ export function SidebarActivity({ jobs, onNavigate, onStopJob }: SidebarActivity
                   />
                 </div>
               </div>
-              <button
-                type="button"
-                className="sidebar-job-stop"
-                onClick={() => onStopJob(job.id)}
-                disabled={job.status === 'cancelling'}
-                title={job.status === 'cancelling' ? 'Stopping download' : `Stop ${job.title}`}
-                aria-label={job.status === 'cancelling' ? 'Stopping download' : `Stop ${job.title}`}
-              >
-                <Icon name="stop" size={11} />
-              </button>
+              {isTorrent && canPauseResume && !isMetadata ? (
+                job.status === 'paused' ? (
+                  <button
+                    type="button"
+                    className="sidebar-job-stop"
+                    onClick={() => onResumeJob(job.id)}
+                    title={`Resume ${job.title}`}
+                    aria-label={`Resume ${job.title}`}
+                  >
+                    <Icon name="play" size={11} />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="sidebar-job-stop"
+                    onClick={() => onPauseJob(job.id)}
+                    title={`Pause ${job.title}`}
+                    aria-label={`Pause ${job.title}`}
+                  >
+                    <Icon name="pause" size={11} />
+                  </button>
+                )
+              ) : (
+                <button
+                  type="button"
+                  className="sidebar-job-stop"
+                  onClick={() => onStopJob(job.id)}
+                  disabled={job.status === 'cancelling'}
+                  title={job.status === 'cancelling' ? 'Stopping download' : `Stop ${job.title}`}
+                  aria-label={
+                    job.status === 'cancelling' ? 'Stopping download' : `Stop ${job.title}`
+                  }
+                >
+                  <Icon name="stop" size={11} />
+                </button>
+              )}
             </div>
           )
         })}

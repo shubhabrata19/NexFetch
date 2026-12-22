@@ -108,6 +108,7 @@ describe('YouTube selection resolution', () => {
       requiresFfmpeg: true,
       container: 'mkv',
       selector: '313+251',
+      fragmented: false,
     })
     expect(selection.requiredDependencies).toEqual(['yt-dlp', 'ffmpeg', 'ffprobe'])
     expect(selection.verification).toEqual({
@@ -117,6 +118,50 @@ describe('YouTube selection resolution', () => {
     expect(selection.details?.selectedVideo?.label).toBe('2160p60')
     expect(selection.filenameBase).toMatch(/\[dQw4w9WgXcQ\]$/)
     expect(selection.filenameBase).not.toMatch(/[/\\?*]/)
+  })
+
+  it('marks single-file HTTPS selections as not fragmented', () => {
+    const selection = resolveYoutubeSelection(preview([progressive]), {
+      mode: 'video',
+      videoFormatId: '22',
+    })
+    expect(selection.data).toMatchObject({ fragmented: false })
+  })
+
+  it('marks DASH selections as fragmented', () => {
+    const dashVideo = youtubeFormat({
+      formatId: '313',
+      protocol: 'http_dash_segments',
+    })
+    const selection = resolveYoutubeSelection(preview([dashVideo, audioOpus]), {
+      mode: 'video',
+      videoFormatId: '313',
+    })
+    expect(selection.data).toMatchObject({ fragmented: true })
+  })
+
+  it('marks HLS audio-only selections as fragmented', () => {
+    const hlsAudio = youtubeFormat({
+      formatId: '251',
+      width: null,
+      height: null,
+      fps: null,
+      ext: 'webm',
+      videoCodec: null,
+      audioCodec: 'opus',
+      bitrateKbps: 160,
+      sizeBytes: 12,
+      hasVideo: false,
+      hasAudio: true,
+      label: 'Audio',
+      resolutionLabel: 'Audio',
+      protocol: 'm3u8_native',
+    })
+    const selection = resolveYoutubeSelection(preview([hlsAudio]), {
+      mode: 'audio',
+      audioFormatId: '251',
+    })
+    expect(selection.data).toMatchObject({ fragmented: true })
   })
 
   it('prefers AAC audio for an H.264 video selection', () => {
@@ -136,6 +181,60 @@ describe('YouTube selection resolution', () => {
       audioFormatId: '251',
       requiresFfmpeg: true,
       container: 'mkv',
+    })
+  })
+
+  it('pairs the original-language audio when the video has translated tracks', () => {
+    const dubbed = youtubeFormat({
+      ...audioM4a,
+      formatId: '140-0',
+      language: 'hi',
+      languagePreference: -1,
+      bitrateKbps: 192,
+    })
+    const original = youtubeFormat({
+      ...audioM4a,
+      formatId: '140-20',
+      language: 'en',
+      languagePreference: 10,
+      bitrateKbps: 128,
+    })
+
+    const selection = resolveYoutubeSelection(preview([h2644k, dubbed, original]), {
+      mode: 'video',
+      videoFormatId: '137',
+    })
+    expect(selection.data).toMatchObject({
+      audioFormatId: '140-20',
+      selector: '137+140-20',
+      container: 'mp4',
+    })
+    expect(selection.details?.selectedAudio?.formatId).toBe('140-20')
+  })
+
+  it('uses the original-language audio for best-up-to-4K', () => {
+    const dubbed = youtubeFormat({
+      ...audioOpus,
+      formatId: '251-0',
+      language: 'hi',
+      languagePreference: -1,
+      bitrateKbps: 192,
+    })
+    const original = youtubeFormat({
+      ...audioOpus,
+      formatId: '251-20',
+      language: 'en',
+      languagePreference: 10,
+      bitrateKbps: 160,
+    })
+
+    const selection = resolveYoutubeSelection(preview([video4k, dubbed, original]), {
+      mode: 'best-up-to-4k',
+    })
+    expect(selection.data).toMatchObject({
+      videoFormatId: '313',
+      audioFormatId: '251-20',
+      selector: '313+251-20',
     })
   })
 

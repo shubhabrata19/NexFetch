@@ -1,29 +1,42 @@
-import type { DownloadJob } from '@shared/domain/job'
+import type { DownloadJob, EngineInfo } from '@shared/ipc/contracts'
 import { Icon } from './Icon'
-import { JobRow } from './JobList'
 import { isTerminalStatus } from '../lib/jobs'
+import { JobRow } from './JobList'
 
 interface QueuePanelProps {
   jobs: DownloadJob[]
+  engines: EngineInfo[]
   onCancel: (jobId: string) => void
+  onPause: (jobId: string) => void
+  onResume: (jobId: string) => void
+  onStopSeeding: (jobId: string) => void
   onRetry: (jobId: string) => void
-  onRemove: (jobId: string) => void
+  onRequestRemove: (jobId: string) => void
   onOpenLocation: (jobId: string, revealFile: boolean) => void
   onOpenDestination: () => void
   onViewHistory: () => void
+  removingJobId?: string | null
 }
 
 export function QueuePanel({
   jobs,
+  engines,
   onCancel,
+  onPause,
+  onResume,
+  onStopSeeding,
   onRetry,
-  onRemove,
+  onRequestRemove,
   onOpenLocation,
   onOpenDestination,
   onViewHistory,
+  removingJobId,
 }: QueuePanelProps) {
+  const pausableEngineIds = new Set(
+    engines.filter((engine) => engine.capabilities.pauseResume).map((engine) => engine.id),
+  )
   const activeJobs = jobs
-    .filter((job) => !isTerminalStatus(job.status))
+    .filter((job) => job.status !== 'setup' && !isTerminalStatus(job.status))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   const recentJobs = jobs
     .filter((job) => isTerminalStatus(job.status))
@@ -53,10 +66,15 @@ export function QueuePanel({
                     key={job.id}
                     job={job}
                     compact
+                    pausableEngineIds={pausableEngineIds}
                     onCancel={onCancel}
+                    onPause={onPause}
+                    onResume={onResume}
+                    onStopSeeding={onStopSeeding}
                     onRetry={onRetry}
-                    onRemove={onRemove}
+                    onRequestRemove={onRequestRemove}
                     onOpenLocation={onOpenLocation}
+                    removingJobId={removingJobId}
                   />
                 ))}
               </div>
@@ -80,10 +98,15 @@ export function QueuePanel({
                     key={job.id}
                     job={job}
                     compact
+                    pausableEngineIds={pausableEngineIds}
                     onCancel={onCancel}
+                    onPause={onPause}
+                    onResume={onResume}
+                    onStopSeeding={onStopSeeding}
                     onRetry={onRetry}
-                    onRemove={onRemove}
+                    onRequestRemove={onRequestRemove}
                     onOpenLocation={onOpenLocation}
+                    removingJobId={removingJobId}
                   />
                 ))}
               </div>

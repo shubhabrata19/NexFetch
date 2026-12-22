@@ -24,6 +24,13 @@ describe('filename sanitization', () => {
 
   it('removes control characters', () => {
     expect(sanitizeFilenameBase('hello\u0000\u001fworld')).toBe('hello world')
+    expect(sanitizeFilenameBase('hello\u007fworld')).toBe('hello world')
+  })
+
+  it('removes bidirectional override and format characters', () => {
+    expect(sanitizeFilenameBase('invoice\u202egnp.exe')).toBe('invoice gnp.exe')
+    expect(sanitizeFilenameBase('photo\u200b.jpg')).toBe('photo .jpg')
+    expect(sanitizeFilenameBase('\u2066spoof\u2069.txt')).toBe('spoof .txt')
   })
 
   it('limits very long names without splitting surrogate pairs', () => {

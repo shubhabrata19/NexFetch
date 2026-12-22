@@ -5,7 +5,15 @@ import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
   {
-    ignores: ['out/**', 'release/**', 'dist/**', 'coverage/**', 'node_modules/**'],
+    ignores: [
+      'out/**',
+      'release/**',
+      'dist/**',
+      'coverage/**',
+      'node_modules/**',
+      '.venv-torrent-helper/**',
+      'tools/torrent-helper/**',
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
@@ -44,6 +52,12 @@ export default tseslint.config(
     },
     rules: {
       '@typescript-eslint/no-require-imports': 'off',
+    },
+  },
+  {
+    files: ['scripts/**/*.mjs'],
+    languageOptions: {
+      globals: globals.node,
     },
   },
   {

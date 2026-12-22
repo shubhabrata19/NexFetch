@@ -43,9 +43,12 @@ export class ProcessError extends Error {
 const ALLOWED_ENVIRONMENT_KEY =
   /^(path|systemroot|windir|temp|tmp|userprofile|home|appdata|localappdata|lang|lc_all|tz|http_proxy|https_proxy|no_proxy)$/i
 
-function buildEnvironment(overrides: NodeJS.ProcessEnv | undefined): NodeJS.ProcessEnv {
+export function buildRestrictedEnvironment(
+  overrides?: NodeJS.ProcessEnv,
+  source: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
   const environment: NodeJS.ProcessEnv = {}
-  for (const [key, value] of Object.entries(process.env)) {
+  for (const [key, value] of Object.entries(source)) {
     if (value !== undefined && ALLOWED_ENVIRONMENT_KEY.test(key)) {
       environment[key] = value
     }
@@ -161,7 +164,7 @@ export async function runProcess(options: ProcessRunOptions): Promise<ProcessRun
 
     const child = spawn(options.executable, [...options.args], {
       cwd: options.cwd,
-      env: buildEnvironment(options.env),
+      env: buildRestrictedEnvironment(options.env),
       shell: false,
       windowsHide: true,
       detached: process.platform !== 'win32',

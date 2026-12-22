@@ -1,13 +1,17 @@
 {
   "name": "nexfetch",
-  "version": "0.2.0",
+  "version": "0.9.4",
   "description": "NexFetch — a modern universal download manager for desktop",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
   "author": "Shubhabrata Ghosh",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/shubhabrata19/NexFetch.git"
+  },
   "main": "./out/main/index.js",
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=24.0.0"
   },
   "scripts": {
     "dev": "electron-vite dev",
@@ -19,9 +23,16 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "fetch:win-binaries": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/fetch-win-binaries.ps1",
+    "build:torrent-helper": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-torrent-helper.ps1",
     "icons": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/generate-icons.ps1",
     "test": "vitest run",
     "test:watch": "vitest",
+    "screenshots": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/capture-screenshots.ps1",
+    "screenshots:readme": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/capture-readme-screenshots.ps1",
+    "verify:manifest": "node scripts/verify-binaries.mjs --manifest-only",
+    "verify:binaries": "node scripts/verify-binaries.mjs",
+    "verify:fuses": "node scripts/verify-fuses.mjs",
+    "release:checksums": "node scripts/write-release-checksums.mjs",
     "postinstall": "node scripts/ensure-electron.cjs",
     "package": "npm run build && electron-builder --dir",
     "package:win": "npm run build && electron-builder --win",
@@ -30,9 +41,11 @@
   "dependencies": {
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "undici": "^8.14.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@electron/fuses": "^1.8.0",
     "@eslint/js": "^10.0.1",
     "@types/node": "^24.19.2",
     "@types/react": "^19.3.0",
@@ -41,14 +54,20 @@
     "electron": "^45.2.1",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
-    "eslint": "^10.14.0",
+    "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.14.0",
     "png2icons": "^2.0.1",
     "prettier": "^3.9.10",
     "typescript": "^5.9.3",
-    "typescript-eslint": "^8.72.1",
-    "vite": "^8.3.5",
-    "vitest": "^5.0.5"
+    "typescript-eslint": "^8.76.0",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "minimatch@>=7.0.0": "11.0.20",
+    "cross-spawn@>=7.0.0 <8.0.0": "7.1.2",
+    "plist@<5.0.1": "6.0.1",
+    "tar@<8.0.2": "8.1.12"
   }
 }
